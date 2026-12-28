@@ -1,3 +1,13 @@
+---
+title: Crash Delta Mini
+emoji: ⚡
+colorFrom: blue
+colorTo: purple
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # ⚡ CRASH DELTA MD MINI
 
 A full-featured, modular **WhatsApp Multi-Device Bot & Web Control Panel** built with Node.js, Baileys, Express, FFmpeg, yt-dlp, and Microsoft Edge Neural TTS.

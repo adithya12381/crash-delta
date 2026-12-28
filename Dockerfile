@@ -10,5 +10,9 @@ COPY package*.json ./
 RUN npm install --omit=dev
 COPY . .
 
-EXPOSE 3000
+RUN mkdir -p /app/sessions /app/tmp && chmod -R 777 /app
+ENV PORT=7860
+ENV HOME=/tmp
+
+EXPOSE 7860
 CMD ["npm", "start"]
