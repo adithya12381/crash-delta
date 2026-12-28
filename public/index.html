@@ -3,146 +3,258 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CRASH DELTA MINI — Pro Panel</title>
+  <title>CRASH DELTA MINI — Official Site</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: radial-gradient(circle at top, #0f172a, #030712); color: #f3f4f6; min-height: 100vh; padding: 16px 12px 40px; display: flex; justify-content: center; }
-    .container { width: 100%; max-width: 480px; }
-    .header { text-align: center; margin-bottom: 14px; padding: 18px; border-radius: 20px; background: rgba(255,255,255,0.04); border: 1px solid rgba(56,189,248,0.28); box-shadow: 0 0 28px rgba(56,189,248,0.14); }
-    .header h1 { font-size: 1.55rem; background: linear-gradient(90deg, #38bdf8, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .badge { display: inline-block; margin-top: 8px; padding: 4px 12px; border-radius: 999px; font-size: 0.8rem; background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.35); }
-    .pills { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
-    .pill { padding: 5px 11px; border-radius: 999px; font-size: 0.78rem; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.35); color: #7dd3fc; cursor: pointer; }
-    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
-    .tab-btn { padding: 10px 4px; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; background: rgba(255,255,255,0.04); color: #9ca3af; font-weight: 600; font-size: 0.8rem; cursor: pointer; }
-    .tab-btn.active { background: linear-gradient(135deg, #0284c7, #7c3aed); color: #fff; border-color: transparent; }
-    .card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px; padding: 18px; display: none; }
-    .card.active { display: block; }
-    label { display: block; font-size: 0.82rem; color: #cbd5e1; margin-bottom: 5px; }
-    input[type="text"], select, textarea { width: 100%; padding: 11px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15); background: rgba(0,0,0,0.4); color: #fff; font-size: 0.94rem; margin-bottom: 12px; outline: none; }
-    .row-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
-    .btn { width: 100%; padding: 12px; border: none; border-radius: 12px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #0ea5e9, #8b5cf6); cursor: pointer; }
-    .btn-danger { background: rgba(239,68,68,0.2); border: 1px solid rgba(239,68,68,0.5); color: #fca5a5; margin-top: 10px; }
-    .code-box { margin-top: 14px; padding: 15px; border-radius: 14px; background: rgba(14,165,233,0.1); border: 1px dashed #38bdf8; text-align: center; display: none; }
-    .code-text { font-size: 1.85rem; font-weight: 800; letter-spacing: 5px; color: #38bdf8; margin: 8px 0; }
-    .copy-btn { padding: 8px 14px; border-radius: 9px; border: none; background: #38bdf8; color: #05070e; font-weight: 700; cursor: pointer; }
-    .switch-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.07); }
-    input[type="checkbox"] { width: 20px; height: 20px; accent-color: #38bdf8; }
-    .msg { margin-top: 10px; font-size: 0.86rem; text-align: center; color: #cbd5e1; }
-    .rep-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 10px; background: rgba(0,0,0,0.3); border-radius: 10px; margin-bottom: 7px; font-size: 0.85rem; }
-    .log-box { margin-top: 14px; background: #020617; border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 10px; height: 170px; overflow-y: auto; font-family: monospace; font-size: 0.78rem; color: #94a3b8; }
+    :root { --bg:#050711; --card:rgba(17,24,39,0.74); --border:rgba(56,189,248,0.22); --accent:#38bdf8; --text:#f8fafc; --muted:#94a3b8; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,sans-serif; }
+    body { background:var(--bg); color:var(--text); min-height:100vh; padding-bottom:84px; overflow-x:hidden; }
+    #bgCanvas { position:fixed; inset:0; z-index:0; pointer-events:none; }
+    .topbar { position:sticky; top:0; z-index:20; display:flex; justify-content:space-between; align-items:center; padding:13px 16px; background:rgba(5,7,17,0.85); backdrop-filter:blur(14px); border-bottom:1px solid rgba(255,255,255,0.07); }
+    .brand { font-weight:800; font-size:1rem; letter-spacing:1px; background:linear-gradient(90deg,#38bdf8,#c084fc); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    .status-pill { font-size:0.76rem; padding:4px 10px; border-radius:999px; background:rgba(16,185,129,0.14); color:#34d399; border:1px solid rgba(16,185,129,0.35); }
+    .wrap { position:relative; z-index:1; max-width:480px; margin:0 auto; padding:14px; }
+    .view { display:none; animation:fadeIn 0.22s ease; }
+    .view.active { display:block; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
+    .hero-img-wrap { border-radius:20px; overflow:hidden; border:1px solid var(--border); box-shadow:0 0 35px rgba(56,189,248,0.2); margin-bottom:16px; background:linear-gradient(135deg,#0f172a,#1e1b4b); }
+    .hero-img-wrap img { width:100%; max-height:210px; object-fit:cover; display:block; }
+    .hero-fallback { height:150px; display:none; align-items:center; justify-content:center; flex-direction:column; gap:6px; }
+    .hero-title { font-size:2rem; font-weight:900; line-height:1.05; background:linear-gradient(90deg,#fff,#38bdf8,#c084fc); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    .hero-sub { font-size:0.9rem; color:var(--muted); margin:8px 0 16px; line-height:1.45; }
+    .btn-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+    .btn-pri { padding:13px 10px; border:none; border-radius:999px; font-weight:700; font-size:0.9rem; color:#030712; background:linear-gradient(135deg,#38bdf8,#818cf8); cursor:pointer; }
+    .btn-sec { padding:12px 10px; border-radius:999px; font-weight:700; font-size:0.88rem; color:#fff; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16); cursor:pointer; }
+    .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:20px; }
+    .stat-card { background:var(--card); border:1px solid rgba(255,255,255,0.09); border-radius:16px; padding:13px 8px; text-align:center; }
+    .stat-num { font-size:1.25rem; font-weight:800; color:#38bdf8; }
+    .stat-lbl { font-size:0.72rem; color:var(--muted); margin-top:3px; }
+    .sec-title { font-size:1.12rem; font-weight:800; margin:16px 0 10px; }
+    .feat-card { background:var(--card); border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:13px; margin-bottom:9px; display:flex; gap:12px; align-items:flex-start; }
+    .feat-ico { font-size:1.35rem; padding:8px; border-radius:12px; background:rgba(56,189,248,0.12); }
+    .feat-h { font-weight:700; font-size:0.94rem; margin-bottom:3px; }
+    .feat-p { font-size:0.81rem; color:var(--muted); line-height:1.4; }
+    .faq-item { background:var(--card); border:1px solid rgba(255,255,255,0.08); border-radius:14px; margin-bottom:8px; }
+    .faq-q { padding:13px 14px; font-weight:600; font-size:0.88rem; display:flex; justify-content:space-between; cursor:pointer; }
+    .faq-a { padding:0 14px 13px; font-size:0.82rem; color:var(--muted); display:none; line-height:1.45; }
+    .faq-item.open .faq-a { display:block; }
+    .panel-card { background:var(--card); border:1px solid rgba(255,255,255,0.1); border-radius:18px; padding:18px; backdrop-filter:blur(12px); margin-bottom:14px; }
+    label { display:block; font-size:0.8rem; color:var(--muted); margin-bottom:5px; }
+    input[type="text"], input[type="password"], input[type="file"], select, textarea {
+      width:100%; padding:11px 13px; border-radius:12px; border:1px solid rgba(255,255,255,0.14);
+      background:rgba(0,0,0,0.45); color:#fff; font-size:0.92rem; margin-bottom:11px; outline:none;
+    }
+    .btn-full { width:100%; padding:12px; border:none; border-radius:12px; font-weight:700; font-size:0.95rem; color:#fff; background:linear-gradient(135deg,#0ea5e9,#8b5cf6); cursor:pointer; }
+    .btn-danger { background:rgba(239,68,68,0.2); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; margin-top:10px; }
+    .code-box { margin-top:14px; padding:16px; border-radius:14px; background:rgba(56,189,248,0.1); border:1px dashed var(--accent); text-align:center; display:none; }
+    .code-val { font-size:1.9rem; font-weight:800; letter-spacing:5px; color:var(--accent); margin:8px 0; }
+    .pills { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+    .pill { padding:5px 11px; border-radius:999px; font-size:0.78rem; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.35); color:#7dd3fc; cursor:pointer; }
+    .sw { display:flex; justify-content:space-between; align-items:center; padding:9px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:0.88rem; }
+    input[type="checkbox"] { width:20px; height:20px; accent-color:var(--accent); }
+    .msg { margin-top:10px; font-size:0.84rem; text-align:center; color:#cbd5e1; }
+    .rep-item { display:flex; justify-content:space-between; align-items:center; padding:9px 10px; background:rgba(0,0,0,0.35); border-radius:10px; margin-bottom:7px; font-size:0.83rem; }
+    .log-box { margin-top:12px; background:#020617; border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:10px; height:160px; overflow-y:auto; font-family:monospace; font-size:0.76rem; color:#94a3b8; }
+    .bnav { position:fixed; bottom:0; left:0; right:0; z-index:30; display:grid; grid-template-columns:repeat(5,1fr); background:rgba(8,11,22,0.94); backdrop-filter:blur(16px); border-top:1px solid rgba(255,255,255,0.08); padding:7px 4px 10px; }
+    .bnav-btn { background:none; border:none; color:var(--muted); font-size:0.68rem; font-weight:600; display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer; }
+    .bnav-btn span:first-child { font-size:1.15rem; }
+    .bnav-btn.active { color:var(--accent); }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div class="header">
-      <h1>⚡ CRASH DELTA MINI</h1>
-      <div class="badge" id="botCount">🟢 Active Bots: 0</div>
-      <div class="pills" id="botPills"></div>
-    </div>
+  <canvas id="bgCanvas"></canvas>
 
-    <div class="tabs">
-      <button class="tab-btn active" onclick="showTab('pair', this)">🔗 Pair</button>
-      <button class="tab-btn" onclick="showTab('settings', this)">⚙️ Settings</button>
-      <button class="tab-btn" onclick="showTab('replies', this)">🤖 Replies</button>
-      <button class="tab-btn" onclick="showTab('control', this)">💬 Control</button>
-    </div>
+  <div class="topbar">
+    <div class="brand">⚡ CRASH DELTA</div>
+    <div class="status-pill" id="topCount">🟢 0 Online</div>
+  </div>
 
-    <div id="tab-pair" class="card active">
-      <label>WhatsApp Number (947xxxxxxxx)</label>
-      <input type="text" id="pairNum" placeholder="94783090301" />
-      <button class="btn" id="pairBtn" onclick="getPairCode()">Get Pair Code 🚀</button>
-      <div class="code-box" id="codeBox">
-        <div style="font-size:0.8rem;color:#94a3b8;">WhatsApp > Linked Devices > Link with phone number instead</div>
-        <div class="code-text" id="pairCode">--------</div>
-        <button class="copy-btn" onclick="copyCode()">Copy Code 📋</button>
-        <div class="msg" id="pairStatus">⏳ Waiting...</div>
+  <div class="wrap">
+    <!-- HOME -->
+    <div id="v-home" class="view active">
+      <div class="hero-img-wrap">
+        <img id="heroImg" src="/api/banner" alt="Banner" onerror="this.style.display='none';document.getElementById('heroFb').style.display='flex'" />
+        <div id="heroFb" class="hero-fallback"><div style="font-size:2.4rem;">⚡</div><div style="font-weight:800;color:#38bdf8;">CRASH DELTA PRO</div></div>
       </div>
-      <div class="msg" id="pairMsg"></div>
+      <div class="hero-title">CRASH DELTA<br>MD MINI</div>
+      <p class="hero-sub">Ultra-smart Sri Lankan WhatsApp Multi-Device Bot. Human Ad Voices, Interactive Configure Panel, PDF/Video Studio & 140+ Tools.</p>
+      <div class="btn-row">
+        <button class="btn-pri" onclick="goNav('pair', 1)">🔗 Pair your number</button>
+        <button class="btn-sec" onclick="goNav('settings', 2)">⚙️ Bot settings</button>
+      </div>
+      <div class="stats">
+        <div class="stat-card"><div class="stat-num" id="stActive">0</div><div class="stat-lbl">🟢 Active Bots</div></div>
+        <div class="stat-card"><div class="stat-num">140+</div><div class="stat-lbl">⚡ Commands</div></div>
+        <div class="stat-card"><div class="stat-num">15</div><div class="stat-lbl">📂 Sub-Menus</div></div>
+      </div>
+      <div class="sec-title">Highlights</div>
+      <div class="feat-card"><div class="feat-ico">🎙️</div><div><div class="feat-h">Human Ad Voice & Auto-Voice</div><div class="feat-p">Create Sinhala/English commercial voices & keyword voice notes right from Web or WhatsApp.</div></div></div>
+      <div class="feat-card"><div class="feat-ico">🔐</div><div><div class="feat-h">Admin PIN Protection</div><div class="feat-p">Lock your Settings, Banner Uploader & Control Panel with your own secret PIN.</div></div></div>
+      <div class="feat-card"><div class="feat-ico">📄</div><div><div class="feat-h">PDF, Video Split & Stickers</div><div class="feat-p">Photo-to-PDF (.topdf), Text Stickers (.ttp), Video Splitter (.vsplit) & Fast Song Cards.</div></div></div>
+      <div class="sec-title">FAQ</div>
+      <div class="faq-item" onclick="this.classList.toggle('open')"><div class="faq-q"><span>How do I set a Website Admin PIN?</span><span>+</span></div><div class="faq-a">Open Settings, enter a PIN under "Website Admin PIN" and Save (or type <b>.setpin 1234</b> in WhatsApp).</div></div>
+      <div class="faq-item" onclick="this.classList.toggle('open')"><div class="faq-q"><span>Can I upload Banner & Auto-Voice from Web?</span><span>+</span></div><div class="faq-a">Yes! Upload your Banner photo in Settings, and create Sinhala/English Auto-Voices in the Replies tab!</div></div>
+      <div class="msg" style="margin-top:16px;opacity:0.6;">© 2026 CRASH DELTA MINI • Built by Adithya</div>
     </div>
 
-    <div id="tab-settings" class="card">
-      <label>Connected Number</label>
-      <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <input type="text" id="setNum" placeholder="94783090301" style="margin-bottom:0;" />
-        <button class="copy-btn" onclick="loadSettings()">Load</button>
-      </div>
-      <div id="settingsArea" style="display:none;">
-        <div class="row-2">
-          <div><label>🤖 Bot Name</label><input type="text" id="sName" /></div>
-          <div><label>⌨️ Prefix</label><input type="text" id="sPref" maxlength="2" /></div>
+    <!-- PAIR -->
+    <div id="v-pair" class="view">
+      <div class="panel-card">
+        <div class="sec-title" style="margin-top:0;">🔗 Pair WhatsApp Bot</div>
+        <div class="pills" id="pairPills"></div>
+        <label>WhatsApp Number (947xxxxxxxx)</label>
+        <input type="text" id="pairNum" placeholder="94783090301" />
+        <button class="btn-full" id="pairBtn" onclick="getPairCode()">Get Pair Code 🚀</button>
+        <div class="code-box" id="codeBox">
+          <div style="font-size:0.8rem;color:var(--muted);">WhatsApp > Linked Devices > Link with phone number instead</div>
+          <div class="code-val" id="pairCode">--------</div>
+          <button class="btn-sec" style="padding:7px 16px;" onclick="copyCode()">Copy Code 📋</button>
+          <div class="msg" id="pairStatus">⏳ Waiting...</div>
         </div>
-        <div class="switch-row"><span>👁️ Auto View Status</span><input type="checkbox" id="sAV" /></div>
-        <div class="switch-row"><span>❤️ Auto React Status</span><input type="checkbox" id="sAR" /></div>
-        <div class="switch-row"><span>🗑️ Anti-Delete</span><input type="checkbox" id="sAD" /></div>
-        <div class="switch-row"><span>✏️ Anti-Edit</span><input type="checkbox" id="sAE" /></div>
-        <div class="switch-row"><span>💬 Auto Reply (hi/gm/gn)</span><input type="checkbox" id="sARep" /></div>
-        <div class="switch-row"><span>🧠 AI Auto-Chat (Private)</span><input type="checkbox" id="sAiChat" /></div>
-        <div class="switch-row"><span>👋 Group Welcome</span><input type="checkbox" id="sWel" /></div>
-        <div class="switch-row"><span>🛡️ Group Anti-Link</span><input type="checkbox" id="sAL" /></div>
-        <label style="margin-top:8px;">🔒 Mode</label>
-        <select id="sMode"><option value="public">Public</option><option value="private">Private</option></select>
-        <label>🧠 Gemini AI API Key (Optional - .ai & AI Chat)</label>
-        <input type="text" id="sKey" placeholder="AIzaSy..." />
-        <button class="btn" onclick="saveSettings()">Save Settings 💾</button>
-        <button class="btn btn-danger" onclick="logoutBot()">Logout Bot 🔌</button>
+        <div class="msg" id="pairMsg"></div>
       </div>
-      <div class="msg" id="setMsg"></div>
     </div>
 
-    <div id="tab-replies" class="card">
-      <label>Connected Number</label>
-      <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <input type="text" id="repNum" placeholder="94783090301" style="margin-bottom:0;" />
-        <button class="copy-btn" onclick="loadReplies()">Load</button>
+    <!-- SETTINGS + BANNER UPLOADER + PIN -->
+    <div id="v-settings" class="view">
+      <div class="panel-card">
+        <div class="sec-title" style="margin-top:0;">⚙️ Bot Settings & Banner</div>
+        <div class="pills" id="setPills"></div>
+        <label>Connected Number</label>
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+          <input type="text" id="setNum" placeholder="94783090301" style="margin:0;" />
+          <button class="btn-sec" style="padding:0 16px;border-radius:12px;" onclick="loadSettings()">Load</button>
+        </div>
+
+        <div id="pinBox" style="display:none;margin-bottom:12px;">
+          <label>🔐 Enter Admin PIN to Unlock</label>
+          <div style="display:flex;gap:8px;">
+            <input type="password" id="unlockPin" placeholder="PIN..." style="margin:0;" />
+            <button class="btn-sec" style="padding:0 16px;border-radius:12px;" onclick="unlockWithPin()">Unlock</button>
+          </div>
+        </div>
+
+        <div id="settingsArea" style="display:none;">
+          <label>🖼️ Upload New Bot Banner Photo (Gallery)</label>
+          <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;">
+            <input type="file" id="bannerFile" accept="image/*" style="margin:0;padding:8px;" />
+            <button class="btn-sec" style="padding:10px 14px;border-radius:12px;white-space:nowrap;" onclick="uploadBanner()">Upload 📤</button>
+          </div>
+
+          <label>🤖 Bot Name</label><input type="text" id="sName" />
+          <label>⌨️ Command Prefix</label><input type="text" id="sPref" maxlength="2" />
+          <div class="sw"><span>👁️ Auto View Status</span><input type="checkbox" id="sAV" /></div>
+          <div class="sw"><span>❤️ Auto React Status</span><input type="checkbox" id="sAR" /></div>
+          <div class="sw"><span>🗑️ Anti-Delete</span><input type="checkbox" id="sAD" /></div>
+          <div class="sw"><span>✏️ Anti-Edit</span><input type="checkbox" id="sAE" /></div>
+          <div class="sw"><span>💬 Auto Reply</span><input type="checkbox" id="sARep" /></div>
+          <div class="sw"><span>🧠 AI Auto-Chat</span><input type="checkbox" id="sAiChat" /></div>
+          <div class="sw"><span>👋 Group Welcome</span><input type="checkbox" id="sWel" /></div>
+          <div class="sw"><span>🛡️ Group Anti-Link</span><input type="checkbox" id="sAL" /></div>
+          <label style="margin-top:10px;">🔒 Work Mode</label>
+          <select id="sMode"><option value="public">Public</option><option value="private">Private</option><option value="inbox">Inbox Only</option><option value="groups">Groups Only</option></select>
+          <label>🔐 Website Admin PIN (Leave empty for no lock)</label>
+          <input type="text" id="sPin" placeholder="e.g. 1234" />
+          <label>🧠 Gemini AI API Key</label>
+          <input type="text" id="sKey" placeholder="AIzaSy..." />
+          <button class="btn-full" onclick="saveSettings()">Save Settings 💾</button>
+          <button class="btn-full btn-danger" onclick="logoutBot()">Logout Bot 🔌</button>
+        </div>
+        <div class="msg" id="setMsg"></div>
       </div>
-      <label>Trigger Word (e.g. price)</label>
-      <input type="text" id="rTrig" placeholder="price" />
-      <label>Bot Reply Message</label>
-      <textarea id="rMsg" rows="2" placeholder="Rs. 2,500/- Call 078..."></textarea>
-      <button class="btn" onclick="addReply()">Add Auto-Reply ➕</button>
-      <div id="repList" style="margin-top:14px;"></div>
-      <div class="msg" id="repStat"></div>
     </div>
 
-    <div id="tab-control" class="card">
-      <label>Bot Number</label><input type="text" id="sendFrom" placeholder="94783090301" />
-      <label>Receiver Number</label><input type="text" id="sendTo" placeholder="94771234567" />
-      <label>Message</label><textarea id="sendText" rows="3"></textarea>
-      <button class="btn" onclick="sendWebMsg()">Send Message 📤</button>
-      <div class="msg" id="sendMsg"></div>
-      <label style="margin-top:14px;">📡 Live Activity Log</label>
-      <div class="log-box" id="logBox">Loading...</div>
+    <!-- REPLIES & WEB AUTO-VOICE MANAGER -->
+    <div id="v-replies" class="view">
+      <div class="panel-card">
+        <div class="sec-title" style="margin-top:0;">🤖 Text Auto-Replies</div>
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+          <input type="text" id="repNum" placeholder="94783090301" style="margin:0;" />
+          <button class="btn-sec" style="padding:0 16px;border-radius:12px;" onclick="loadAllReplies()">Load</button>
+        </div>
+        <label>Trigger Word</label><input type="text" id="rTrig" placeholder="price" />
+        <label>Reply Message</label><textarea id="rMsg" rows="2" placeholder="Rs. 2,500/-"></textarea>
+        <button class="btn-full" onclick="addReply()">Add Text Reply ➕</button>
+        <div id="repList" style="margin-top:10px;"></div>
+        <div class="msg" id="repStat"></div>
+      </div>
+
+      <div class="panel-card">
+        <div class="sec-title" style="margin-top:0;">🎙️ Web Auto-Voice Manager</div>
+        <label>Keyword (e.g. hi)</label><input type="text" id="vKey" placeholder="hi" />
+        <label>Voice Text (Sinhala or English)</label><textarea id="vTxt" rows="2" placeholder="හලෝ, කොහොමද ඔයාට?"></textarea>
+        <button class="btn-full" id="vBtn" onclick="addWebVoice()">Create Human Auto-Voice 🎙️</button>
+        <div id="voiceList" style="margin-top:10px;"></div>
+        <div class="msg" id="vStat"></div>
+      </div>
+    </div>
+
+    <!-- CONTROL -->
+    <div id="v-control" class="view">
+      <div class="panel-card">
+        <div class="sec-title" style="margin-top:0;">💬 Remote Control & Logs</div>
+        <label>From Bot Number</label><input type="text" id="sendFrom" placeholder="94783090301" />
+        <label>To Number</label><input type="text" id="sendTo" placeholder="94771234567" />
+        <label>Message</label><textarea id="sendText" rows="2"></textarea>
+        <button class="btn-full" onclick="sendWebMsg()">Send Message 📤</button>
+        <div class="msg" id="sendMsg"></div>
+        <label style="margin-top:14px;">📡 Live Activity Log</label>
+        <div class="log-box" id="logBox">Loading...</div>
+      </div>
     </div>
   </div>
 
+  <nav class="bnav">
+    <button class="bnav-btn active" onclick="goNav('home', 0)"><span>🏠</span><span>Home</span></button>
+    <button class="bnav-btn" onclick="goNav('pair', 1)"><span>🔗</span><span>Pair</span></button>
+    <button class="bnav-btn" onclick="goNav('settings', 2)"><span>⚙️</span><span>Settings</span></button>
+    <button class="bnav-btn" onclick="goNav('replies', 3)"><span>🤖</span><span>Replies</span></button>
+    <button class="bnav-btn" onclick="goNav('control', 4)"><span>💬</span><span>Control</span></button>
+  </nav>
+
   <script>
+    const cv = document.getElementById('bgCanvas'), cx = cv.getContext('2d')
+    let W, H, pts = []
+    function resize() { W = cv.width = innerWidth; H = cv.height = innerHeight }
+    resize(); addEventListener('resize', resize)
+    for (let i = 0; i < 28; i++) pts.push({ x:Math.random()*innerWidth, y:Math.random()*innerHeight, r:Math.random()*2.3+0.8, vy:Math.random()*0.5+0.2, vx:(Math.random()-0.5)*0.3, c:i%2?'rgba(56,189,248,0.45)':'rgba(168,85,247,0.45)' })
+    function anim() {
+      cx.clearRect(0,0,W,H)
+      pts.forEach(p => { p.y+=p.vy; p.x+=p.vx; if(p.y>H){p.y=-5;p.x=Math.random()*W} cx.beginPath(); cx.arc(p.x,p.y,p.r,0,Math.PI*2); cx.fillStyle=p.c; cx.fill() })
+      requestAnimationFrame(anim)
+    }
+    anim()
+
     let pollTimer = null, curReplies = []
     const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+    const pinHdr = () => ({ 'x-admin-pin': sessionStorage.getItem('cd_pin') || '' })
 
-    function showTab(name, btn) {
-      document.querySelectorAll('.card').forEach(c => c.classList.remove('active'))
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'))
-      document.getElementById('tab-' + name).classList.add('active')
-      if (btn) btn.classList.add('active')
+    function goNav(v, idx) {
+      document.querySelectorAll('.view').forEach(el => el.classList.remove('active'))
+      document.querySelectorAll('.bnav-btn').forEach(el => el.classList.remove('active'))
+      document.getElementById('v-' + v).classList.add('active')
+      document.querySelectorAll('.bnav-btn')[idx].classList.add('active')
+      scrollTo({ top:0, behavior:'smooth' })
     }
 
     async function refresh() {
       try {
         const d = await (await fetch('/api/bots')).json()
-        document.getElementById('botCount').innerText = `🟢 Active Bots: ${d.onlineCount}`
-        const pills = document.getElementById('botPills'); pills.innerHTML = ''
-        ;(d.bots || []).forEach(b => {
-          const btn = document.createElement('button'); btn.className = 'pill'
-          btn.textContent = `${b.status === 'open' ? '🟢' : '🟡'} ${b.number}`
-          btn.onclick = () => {
-            ['setNum','repNum','sendFrom'].forEach(id => document.getElementById(id).value = b.number)
-            showTab('settings', document.querySelectorAll('.tab-btn')[1]); loadSettings(); loadReplies()
-          }
-          pills.appendChild(btn)
+        document.getElementById('topCount').innerText = `🟢 ${d.onlineCount} Online`
+        document.getElementById('stActive').innerText = d.onlineCount
+        ;['pairPills','setPills'].forEach(pid => {
+          const box = document.getElementById(pid); box.innerHTML = ''
+          ;(d.bots || []).forEach(b => {
+            const btn = document.createElement('button'); btn.className = 'pill'
+            btn.textContent = `${b.status==='open'?'🟢':'🟡'} ${b.number}`
+            btn.onclick = () => {
+              ;['setNum','repNum','sendFrom'].forEach(id => document.getElementById(id).value = b.number)
+              goNav('settings', 2); loadSettings(); loadAllReplies()
+            }
+            box.appendChild(btn)
+          })
         })
         if (d.bots?.length && !document.getElementById('setNum').value) {
-          ['setNum','repNum','sendFrom'].forEach(id => document.getElementById(id).value = d.bots[0].number)
+          ;['setNum','repNum','sendFrom'].forEach(id => document.getElementById(id).value = d.bots[0].number)
         }
       } catch {}
       try {
@@ -167,79 +279,137 @@
     }
     function copyCode() { const c = document.getElementById('pairCode').innerText; navigator.clipboard?.writeText(c); alert('Copied: ' + c) }
 
+    function unlockWithPin() {
+      sessionStorage.setItem('cd_pin', document.getElementById('unlockPin').value.trim())
+      loadSettings(); loadAllReplies()
+    }
+
     async function loadSettings() {
       const num = document.getElementById('setNum').value.replace(/[^0-9]/g, '')
-      const d = await (await fetch('/api/settings/' + num)).json()
+      const d = await (await fetch('/api/settings/' + num, { headers: pinHdr() })).json()
+      if (d.locked) {
+        document.getElementById('settingsArea').style.display = 'none'
+        document.getElementById('pinBox').style.display = 'block'
+        return document.getElementById('setMsg').innerText = '🔐 PIN ekak dala thiyenne — udin PIN gahala Unlock obanna.'
+      }
+      document.getElementById('pinBox').style.display = 'none'
       if (!d.ok) return document.getElementById('setMsg').innerText = '❌ ' + d.error
       document.getElementById('setMsg').innerText = ''
       document.getElementById('sName').value = d.settings.botName
       document.getElementById('sPref').value = d.settings.prefix
       document.getElementById('sAV').checked = d.settings.autoViewStatus
       document.getElementById('sAR').checked = d.settings.autoReactStatus
-      document.getElementById('sAD').checked = d.settings.antiDelete
+      document.getElementById('sAD').checked = Boolean(d.settings.antiDelete && d.settings.antiDelete !== 'off')
       document.getElementById('sAE').checked = d.settings.antiEdit
       document.getElementById('sARep').checked = d.settings.autoReply
       document.getElementById('sAiChat').checked = Boolean(d.settings.aiChat)
       document.getElementById('sWel').checked = d.settings.welcome
       document.getElementById('sAL').checked = d.settings.antiLink
       document.getElementById('sMode').value = d.settings.mode
+      document.getElementById('sPin').value = d.settings.adminPin || ''
       document.getElementById('sKey').value = d.settings.geminiKey || ''
       document.getElementById('settingsArea').style.display = 'block'
     }
 
     async function saveSettings() {
       const num = document.getElementById('setNum').value.replace(/[^0-9]/g, '')
+      const newPin = document.getElementById('sPin').value.trim()
       const d = await (await fetch('/api/settings/' + num, {
-        method:'POST', headers:{'Content-Type':'application/json'},
+        method:'POST', headers:{'Content-Type':'application/json', ...pinHdr()},
         body:JSON.stringify({
           botName:document.getElementById('sName').value, prefix:document.getElementById('sPref').value,
           autoViewStatus:document.getElementById('sAV').checked, autoReactStatus:document.getElementById('sAR').checked,
           antiDelete:document.getElementById('sAD').checked, antiEdit:document.getElementById('sAE').checked,
           autoReply:document.getElementById('sARep').checked, aiChat:document.getElementById('sAiChat').checked,
           welcome:document.getElementById('sWel').checked, antiLink:document.getElementById('sAL').checked,
-          mode:document.getElementById('sMode').value, geminiKey:document.getElementById('sKey').value
+          mode:document.getElementById('sMode').value, geminiKey:document.getElementById('sKey').value, adminPin:newPin
         })
       })).json()
-      document.getElementById('setMsg').innerText = d.ok ? '✅ Saved!' : '❌ ' + d.error; refresh()
+      if (d.ok && newPin) sessionStorage.setItem('cd_pin', newPin)
+      document.getElementById('setMsg').innerText = d.ok ? '✅ Settings saved!' : '❌ ' + d.error; refresh()
+    }
+
+    function uploadBanner() {
+      const num = document.getElementById('setNum').value.replace(/[^0-9]/g, '')
+      const file = document.getElementById('bannerFile').files[0]
+      if (!num || !file) return document.getElementById('setMsg').innerText = '❌ Photo ekak thoranna.'
+      const reader = new FileReader()
+      reader.onload = async () => {
+        document.getElementById('setMsg').innerText = '📤 Uploading banner...'
+        const d = await (await fetch('/api/banner/' + num, {
+          method:'POST', headers:{'Content-Type':'application/json', ...pinHdr()},
+          body:JSON.stringify({ imageBase64: reader.result })
+        })).json()
+        if (d.ok) {
+          document.getElementById('setMsg').innerText = '✅ Banner Photo Updated!'
+          const hi = document.getElementById('heroImg'); hi.src = '/api/banner?t=' + Date.now(); hi.style.display = 'block'
+          document.getElementById('heroFb').style.display = 'none'
+        } else document.getElementById('setMsg').innerText = '❌ ' + d.error
+      }
+      reader.readAsDataURL(file)
     }
 
     async function logoutBot() {
       const num = document.getElementById('setNum').value.replace(/[^0-9]/g, '')
       if (!confirm('Disconnect?')) return
-      await fetch('/api/logout/' + num, { method:'POST' })
-      document.getElementById('settingsArea').style.display = 'none'; refresh()
+      const d = await (await fetch('/api/logout/' + num, { method:'POST', headers:pinHdr() })).json()
+      if (d.ok) { document.getElementById('settingsArea').style.display = 'none'; refresh() }
+      else document.getElementById('setMsg').innerText = '❌ ' + d.error
     }
 
-    async function loadReplies() {
+    async function loadAllReplies() {
       const num = document.getElementById('repNum').value.replace(/[^0-9]/g, '')
-      const d = await (await fetch('/api/settings/' + num)).json()
+      const d = await (await fetch('/api/settings/' + num, { headers:pinHdr() })).json()
       if (!d.ok) return document.getElementById('repStat').innerText = '❌ ' + d.error
-      curReplies = d.settings.customReplies || []
-      renderReplies()
+      curReplies = d.settings.customReplies || []; renderReplies()
+      const vd = await (await fetch('/api/voices/' + num, { headers:pinHdr() })).json()
+      const vl = document.getElementById('voiceList'); vl.innerHTML = ''
+      ;(vd.voices || []).forEach(k => {
+        vl.innerHTML += `<div class="rep-item"><div>🎙️ <b>${esc(k)}</b></div><button class="btn-sec" style="padding:4px 10px;border-radius:8px;color:#fca5a5;" onclick="delVoice('${esc(k)}')">🗑️</button></div>`
+      })
     }
     function renderReplies() {
       const el = document.getElementById('repList'); el.innerHTML = ''
       curReplies.forEach((r, i) => {
-        el.innerHTML += `<div class="rep-item"><div><b>${esc(r.trigger)}</b> ➔ ${esc(r.reply)}</div><button class="copy-btn" style="background:#ef4444;color:#fff;" onclick="delReply(${i})">🗑️</button></div>`
+        el.innerHTML += `<div class="rep-item"><div><b>${esc(r.trigger)}</b> ➔ ${esc(r.reply)}</div><button class="btn-sec" style="padding:4px 10px;border-radius:8px;color:#fca5a5;" onclick="delReply(${i})">🗑️</button></div>`
       })
     }
     async function saveReplies() {
       const num = document.getElementById('repNum').value.replace(/[^0-9]/g, '')
-      const d = await (await fetch('/api/replies/' + num, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ customReplies: curReplies }) })).json()
-      document.getElementById('repStat').innerText = d.ok ? '✅ Auto-Replies Updated!' : '❌ ' + d.error
+      const d = await (await fetch('/api/replies/' + num, { method:'POST', headers:{'Content-Type':'application/json', ...pinHdr()}, body:JSON.stringify({ customReplies: curReplies }) })).json()
+      document.getElementById('repStat').innerText = d.ok ? '✅ Updated!' : '❌ ' + d.error
     }
     async function addReply() {
       const trigger = document.getElementById('rTrig').value.trim(), reply = document.getElementById('rMsg').value.trim()
       if (!trigger || !reply) return
-      curReplies.push({ trigger, reply })
-      document.getElementById('rTrig').value = ''; document.getElementById('rMsg').value = ''
+      curReplies.push({ trigger, reply }); document.getElementById('rTrig').value = ''; document.getElementById('rMsg').value = ''
       renderReplies(); await saveReplies()
     }
     async function delReply(i) { curReplies.splice(i, 1); renderReplies(); await saveReplies() }
 
+    async function addWebVoice() {
+      const num = document.getElementById('repNum').value.replace(/[^0-9]/g, '')
+      const keyword = document.getElementById('vKey').value.trim(), text = document.getElementById('vTxt').value.trim()
+      const btn = document.getElementById('vBtn'), st = document.getElementById('vStat')
+      if (!num || !keyword || !text) return st.innerText = '❌ Fill all fields.'
+      btn.disabled = true; st.innerText = '🎙️ Generating voice... ⏳'
+      const d = await (await fetch('/api/voices/' + num, {
+        method:'POST', headers:{'Content-Type':'application/json', ...pinHdr()},
+        body:JSON.stringify({ keyword, text })
+      })).json()
+      btn.disabled = false
+      if (d.ok) { st.innerText = '✅ Auto-Voice Saved!'; document.getElementById('vKey').value = ''; document.getElementById('vTxt').value = ''; loadAllReplies() }
+      else st.innerText = '❌ ' + d.error
+    }
+    async function delVoice(k) {
+      const num = document.getElementById('repNum').value.replace(/[^0-9]/g, '')
+      await fetch(`/api/voices/${num}/${encodeURIComponent(k)}`, { method:'DELETE', headers:pinHdr() })
+      loadAllReplies()
+    }
+
     async function sendWebMsg() {
       const from = document.getElementById('sendFrom').value.replace(/[^0-9]/g, '')
-      const d = await (await fetch('/api/send/' + from, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ to:document.getElementById('sendTo').value, text:document.getElementById('sendText').value }) })).json()
+      const d = await (await fetch('/api/send/' + from, { method:'POST', headers:{'Content-Type':'application/json', ...pinHdr()}, body:JSON.stringify({ to:document.getElementById('sendTo').value, text:document.getElementById('sendText').value }) })).json()
       document.getElementById('sendMsg').innerText = d.ok ? '✅ Sent!' : '❌ ' + d.error
       if (d.ok) document.getElementById('sendText').value = ''
     }

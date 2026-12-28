@@ -1,6 +1,9 @@
 import express from 'express'
 import fs from 'fs'
 import path from 'path'
+import { execFile } from 'child_process'
+import { promisify } from 'util'
+const execFileAsync = promisify(execFile)
 import P from 'pino'
 import makeWASocket, {
   DisconnectReason,
@@ -16,7 +19,7 @@ import { handleConfigSelection } from './config_panel.js'
 import { handlePendingConfigInput, checkAutoVoice } from './voice_manager.js'
 
 const app = express()
-app.use(express.json())
+app.use(express.json({ limit: '10mb' }))
 app.get('/', (req, res) => res.redirect('/crash_delta'))
 app.get(['/crash_delta', '/crash-delta'], (req, res) => res.sendFile(path.resolve('public/index.html')))
 app.use(express.static('public'))
@@ -31,6 +34,7 @@ fs.mkdirSync(TMP_DIR, { recursive: true })
 
 const activeBots = new Map()
 const aiCooldown = new Map()
+const statusReplyCd = new Map()
 const activityLogs = []
 
 function addLog(text) {
@@ -56,7 +60,12 @@ const defaultSettings = {
   cmdReact: true,
   presence: 'normal',
   antiCall: 'off',
-  autoVoice: 'off'
+  autoVoice: 'off',
+  uiMode: 'number',
+  cmdReactEmoji: '⚡',
+  statusReply: false,
+  statusReplyMsg: '🔥 Nice status!',
+  adminPin: ''
 }
 
 const cleanNum = (raw) => String(raw || '').replace(/[^0-9]/g, '')
@@ -182,6 +191,13 @@ async function startSession(number, requestPair = false) {
               const em = ['❤️', '🔥', '⚡', '😍', '✨'][Math.floor(Math.random() * 5)]
               await sock.sendMessage('status@broadcast', { react: { text: em, key: m.key } }, { statusJidList: [m.key.participant] })
             }
+            if (curSettings.statusReply && curSettings.statusReplyMsg) {
+              const lastR = statusReplyCd.get(m.key.participant) || 0
+              if (Date.now() - lastR > 21600000) {
+                statusReplyCd.set(m.key.participant, Date.now())
+                await sock.sendMessage(m.key.participant, { text: curSettings.statusReplyMsg }, { quoted: m }).catch(() => {})
+              }
+            }
             continue
           }
 
@@ -228,6 +244,17 @@ async function startSession(number, requestPair = false) {
           }
           if (selId.startsWith('cfg:') && Boolean(m.key.fromMe)) {
             await handleConfigSelection({ sock, m, jid, selId, curSettings, saveUserSettings, number, botState })
+            continue
+          }
+          if (selId.startsWith('menu:')) {
+            const pickId = selId.split(':')[1]
+            if (!(curSettings.mode === 'private' && !Boolean(m.key.fromMe))) {
+              await handleCommand({
+                sock, m, jid, content, cmd: pickId === '0' ? 'menu' : 'submenu', args: [pickId], fullArg: pickId,
+                prefix: curSettings.prefix || '.', isOwner: Boolean(m.key.fromMe), isGroup: jid.endsWith('@g.us'),
+                curSettings, saveUserSettings, number, botState, activeBots, TMP_DIR, logger, startSession, PORT
+              })
+            }
             continue
           }
 
@@ -283,7 +310,7 @@ async function startSession(number, requestPair = false) {
             if (low === 'gn') { await sock.sendMessage(jid, { text: '🌙 Good Night!' }, { quoted: m }); continue }
           }
 
-                    if (/^(?:1[0-4]|[0-9])$/.test(body)) {
+                    if (/^(?:1[0-5]|[0-9])$/.test(body)) {
             const qId = content?.extendedTextMessage?.contextInfo?.stanzaId
             const isMenuReply = qId && botState.menuMsgs.has(qId)
             const recentMenu = !isGroup && (Date.now() - (botState.lastMenuChat.get(jid) || 0) < 60000)
@@ -292,7 +319,7 @@ async function startSession(number, requestPair = false) {
               await handleCommand({
                 sock, m, jid, content, cmd: subCmd, args: [body], fullArg: body, prefix,
                 isOwner, isGroup, curSettings, saveUserSettings,
-                number, botState, activeBots, TMP_DIR, logger
+                number, botState, activeBots, TMP_DIR, logger, startSession, PORT
               })
               continue
             }
@@ -325,7 +352,7 @@ async function startSession(number, requestPair = false) {
           if (curSettings.mode === 'private' && !isOwner) continue
           if (curSettings.mode === 'inbox' && isGroup && !isOwner) continue
           if (curSettings.mode === 'groups' && !isGroup && !isOwner) continue
-          if (curSettings.cmdReact) sock.sendMessage(jid, { react: { text: '⚡', key: m.key } }).catch(() => {})
+          if (curSettings.cmdReact) sock.sendMessage(jid, { react: { text: curSettings.cmdReactEmoji || '⚡', key: m.key } }).catch(() => {})
           if (curSettings.presence === 'typing') sock.sendPresenceUpdate('composing', jid).catch(() => {})
           if (curSettings.presence === 'recording') sock.sendPresenceUpdate('recording', jid).catch(() => {})
 
@@ -333,7 +360,7 @@ async function startSession(number, requestPair = false) {
           await handleCommand({
             sock, m, jid, content, cmd, args, fullArg, prefix,
             isOwner, isGroup, curSettings, saveUserSettings,
-            number, botState, activeBots, TMP_DIR, logger
+            number, botState, activeBots, TMP_DIR, logger, startSession, PORT
           })
         } catch (err) {
           console.error(`[${number}]`, err.message)
@@ -344,6 +371,16 @@ async function startSession(number, requestPair = false) {
     sock.connect().catch((err) => { if (!settled) { settled = true; if (timeout) clearTimeout(timeout); reject(err) } })
   })
 }
+
+app.get('/api/banner', (req, res) => {
+  try {
+    for (const num of fs.readdirSync(SESSIONS_DIR)) {
+      const bp = path.join(SESSIONS_DIR, num, 'banner.jpg')
+      if (fs.existsSync(bp)) return res.sendFile(path.resolve(bp))
+    }
+  } catch {}
+  res.status(404).end()
+})
 
 app.get('/api/bots', (req, res) => {
   let onlineCount = 0
@@ -370,15 +407,25 @@ app.post('/api/pair', async (req, res) => {
 })
 
 app.get('/api/status/:number', (req, res) => res.json({ status: activeBots.get(cleanNum(req.params.number))?.status || 'offline' }))
+function checkPin(req, num) {
+  const b = activeBots.get(num)
+  const cur = b ? b.settings : loadUserSettings(num)
+  if (!cur.adminPin) return true
+  const given = String(req.headers['x-admin-pin'] || req.body?.pin || '').trim()
+  return given === cur.adminPin
+}
+
 app.get('/api/settings/:number', (req, res) => {
   const num = cleanNum(req.params.number)
   if (!fs.existsSync(sessionPath(num))) return res.json({ ok: false, error: 'Pair karala naha.' })
+  if (!checkPin(req, num)) return res.json({ ok: false, locked: true, error: 'Admin PIN required 🔐' })
   const b = activeBots.get(num)
   res.json({ ok: true, status: b?.status || 'offline', settings: b ? b.settings : loadUserSettings(num) })
 })
 app.post('/api/settings/:number', (req, res) => {
   const num = cleanNum(req.params.number)
   if (!fs.existsSync(sessionPath(num))) return res.json({ ok: false, error: 'Number eka naha.' })
+  if (!checkPin(req, num)) return res.json({ ok: false, locked: true, error: 'Wrong Admin PIN 🔐' })
   const b = activeBots.get(num)
   const cur = b ? b.settings : loadUserSettings(num)
   Object.assign(cur, {
@@ -393,7 +440,8 @@ app.post('/api/settings/:number', (req, res) => {
     antiLink: Boolean(req.body.antiLink),
     mode: req.body.mode === 'private' ? 'private' : 'public',
     aiChat: Boolean(req.body.aiChat),
-    geminiKey: String(req.body.geminiKey || '').trim()
+    geminiKey: String(req.body.geminiKey || '').trim(),
+    adminPin: req.body.adminPin !== undefined ? String(req.body.adminPin || '').trim().slice(0, 12) : cur.adminPin
   })
   saveUserSettings(num, cur)
   res.json({ ok: true })
@@ -401,6 +449,7 @@ app.post('/api/settings/:number', (req, res) => {
 app.post('/api/replies/:number', (req, res) => {
   const num = cleanNum(req.params.number)
   if (!fs.existsSync(sessionPath(num))) return res.json({ ok: false, error: 'Number eka naha.' })
+  if (!checkPin(req, num)) return res.json({ ok: false, locked: true, error: 'Wrong Admin PIN 🔐' })
   const b = activeBots.get(num)
   const cur = b ? b.settings : loadUserSettings(num)
   cur.customReplies = Array.isArray(req.body.customReplies) ? req.body.customReplies.slice(0, 50) : []
@@ -411,6 +460,7 @@ app.post('/api/replies/:number', (req, res) => {
 
 app.post('/api/send/:number', async (req, res) => {
   const num = cleanNum(req.params.number)
+  if (!checkPin(req, num)) return res.json({ ok: false, locked: true, error: 'Wrong Admin PIN 🔐' })
   const b = activeBots.get(num)
   if (!b || b.status !== 'open') return res.json({ ok: false, error: 'Bot online naha.' })
   const rawTo = String(req.body?.to || '').trim(), text = String(req.body?.text || '').trim()
@@ -420,8 +470,66 @@ app.post('/api/send/:number', async (req, res) => {
   catch (e) { res.json({ ok: false, error: e.message }) }
 })
 
+
+app.post('/api/banner/:number', (req, res) => {
+  const num = cleanNum(req.params.number)
+  if (!fs.existsSync(sessionPath(num))) return res.json({ ok: false, error: 'Number eka naha.' })
+  if (!checkPin(req, num)) return res.json({ ok: false, locked: true, error: 'Wrong Admin PIN 🔐' })
+  const raw = String(req.body?.imageBase64 || '')
+  const b64 = raw.replace(/^data:image\/\w+;base64,/, '')
+  if (!b64) return res.json({ ok: false, error: 'Image eka danna.' })
+  fs.writeFileSync(path.join(sessionPath(num), 'banner.jpg'), Buffer.from(b64, 'base64'))
+  addLog(`🖼️ [${num}] Banner uploaded via Web`)
+  res.json({ ok: true })
+})
+
+app.get('/api/voices/:number', (req, res) => {
+  const num = cleanNum(req.params.number)
+  if (!checkPin(req, num)) return res.json({ ok: false, locked: true, error: 'Admin PIN required 🔐' })
+  const vf = path.join(sessionPath(num), 'voices', 'index.json')
+  try { return res.json({ ok: true, voices: fs.existsSync(vf) ? Object.keys(JSON.parse(fs.readFileSync(vf, 'utf8'))) : [] }) }
+  catch { return res.json({ ok: true, voices: [] }) }
+})
+
+app.post('/api/voices/:number', async (req, res) => {
+  const num = cleanNum(req.params.number)
+  if (!fs.existsSync(sessionPath(num))) return res.json({ ok: false, error: 'Number eka naha.' })
+  if (!checkPin(req, num)) return res.json({ ok: false, locked: true, error: 'Wrong Admin PIN 🔐' })
+  const key = String(req.body?.keyword || '').trim().toLowerCase()
+  const text = String(req.body?.text || '').trim().slice(0, 400)
+  if (!key || !text) return res.json({ ok: false, error: 'Keyword saha text denna.' })
+  const vDir = path.join(sessionPath(num), 'voices')
+  fs.mkdirSync(vDir, { recursive: true })
+  const ts = Date.now(), tmpMp3 = path.join(TMP_DIR, `wv_${ts}.mp3`), outName = `wv_${ts}.ogg`, outOgg = path.join(vDir, outName)
+  const voice = /[\u0D80-\u0DFF]/.test(text) ? 'si-LK-SameeraNeural' : (/[\u0B80-\u0BFF]/.test(text) ? 'ta-LK-KumarNeural' : 'en-US-BrianNeural')
+  try {
+    await execFileAsync('python', ['-m', 'edge_tts', '--voice', voice, '--text', text, '--write-media', tmpMp3], { timeout: 45000 })
+    await execFileAsync('ffmpeg', ['-y', '-i', tmpMp3, '-vn', '-c:a', 'libopus', '-b:a', '48k', outOgg], { timeout: 45000 })
+    const vf = path.join(vDir, 'index.json')
+    const map = fs.existsSync(vf) ? JSON.parse(fs.readFileSync(vf, 'utf8')) : {}
+    if (map[key]) try { fs.unlinkSync(path.join(vDir, map[key])) } catch {}
+    map[key] = outName
+    fs.writeFileSync(vf, JSON.stringify(map, null, 2))
+    addLog(`🎙️ [${num}] Web Auto-Voice added: ${key}`)
+    res.json({ ok: true })
+  } catch (e) { res.json({ ok: false, error: e.message }) }
+  finally { try { fs.unlinkSync(tmpMp3) } catch {} }
+})
+
+app.delete('/api/voices/:number/:key', (req, res) => {
+  const num = cleanNum(req.params.number), key = decodeURIComponent(req.params.key).toLowerCase()
+  if (!checkPin(req, num)) return res.json({ ok: false, locked: true, error: 'Wrong Admin PIN 🔐' })
+  const vDir = path.join(sessionPath(num), 'voices'), vf = path.join(vDir, 'index.json')
+  try {
+    const map = JSON.parse(fs.readFileSync(vf, 'utf8'))
+    if (map[key]) { try { fs.unlinkSync(path.join(vDir, map[key])) } catch {} delete map[key]; fs.writeFileSync(vf, JSON.stringify(map, null, 2)) }
+  } catch {}
+  res.json({ ok: true })
+})
+
 app.post('/api/logout/:number', async (req, res) => {
   const num = cleanNum(req.params.number)
+  if (!checkPin(req, num)) return res.json({ ok: false, locked: true, error: 'Wrong Admin PIN 🔐' })
   const b = activeBots.get(num)
   if (b) { try { await b.sock.logout() } catch {} try { await b.sock.disconnect() } catch {} activeBots.delete(num) }
   fs.rmSync(sessionPath(num), { recursive: true, force: true })

@@ -11,6 +11,7 @@ export async function sendSettingsPanel({ sock, m, jid, prefix, curSettings, num
   const summary =
     `⚙️ *${curSettings.botName} • SETTINGS* ⚙️\n\n` +
     `• *Bot Name:* ${curSettings.botName}\n` +
+    `• *Menu UI Style:* ${curSettings.uiMode === 'button' ? 'Interactive Buttons 🔘' : 'Number Reply 🔢'}\n` +
     `• *Bot Image:* ${fs.existsSync(bannerPath) ? 'SET 🖼️' : 'Default (None)'}\n` +
     `• *Prefix:* ${prefix}\n` +
     `• *Work Mode:* ${curSettings.mode}\n` +
@@ -32,6 +33,8 @@ export async function sendSettingsPanel({ sock, m, jid, prefix, curSettings, num
     {
       title: '🎨 Bot Identity & Media',
       rows: [
+        { title: '🔘 Menu UI: Interactive Buttons', description: 'Open .menu & sub-menus with buttons', id: 'cfg:uimode:button' },
+        { title: '🔢 Menu UI: Number Reply (1-15)', description: 'Classic reply with numbers 1-15', id: 'cfg:uimode:number' },
         { title: '🤖 Rename Bot', description: 'Change your bot display name', id: 'cfg:rename:prompt' },
         { title: '🖼️ Set Bot Image (Banner)', description: 'Add banner photo to .settings & .menu', id: 'cfg:setimg:prompt' },
         { title: '🗑️ Remove Bot Image', description: 'Delete current bot banner photo', id: 'cfg:setimg:clear' }
@@ -178,7 +181,8 @@ export async function handleConfigSelection({ sock, m, jid, selId, curSettings, 
   let labelKey = key.toUpperCase()
   let newVal = val
 
-  if (key === 'mode') { curSettings.mode = val; labelKey = 'WORK_TYPE' }
+  if (key === 'uimode') { curSettings.uiMode = val; labelKey = 'MENU_UI' }
+  else if (key === 'mode') { curSettings.mode = val; labelKey = 'WORK_TYPE' }
   else if (key === 'cmdreact') { curSettings.cmdReact = val === 'on'; labelKey = 'CMD_REACT' }
   else if (key === 'presence') { curSettings.presence = val; labelKey = 'PRESENCE' }
   else if (key === 'anticall') { curSettings.antiCall = val; labelKey = 'ANTI_CALL' }

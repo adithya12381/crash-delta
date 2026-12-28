@@ -1,3 +1,4 @@
+import { otherAliases, handleOtherCommand } from './other.js'
 import { voiceAliases, handleVoiceCommand } from './voice_manager.js'
 import { sendSettingsPanel } from './config_panel.js'
 import { proAliases, handleProCommand } from './pro_tools.js'
@@ -92,6 +93,8 @@ export async function handleCommand(ctx) {
   if (proAliases.includes(cmd)) return handleProCommand(ctx)
 
   if (voiceAliases.includes(cmd)) return handleVoiceCommand(ctx)
+
+  if (otherAliases.includes(cmd)) return handleOtherCommand(ctx)
 
   // --- SYSTEM ---
   if (cmd === 'ping') {
@@ -318,32 +321,92 @@ export async function handleCommand(ctx) {
       try { fs.unlinkSync(outFile) } catch {}
     }
   }
-  if (cmd === 'song' || cmd === 'video') {
-    if (!fullArg) return reply(`Usage: *${p}${cmd} lelena*`)
+  if (cmd === 'song' || cmd === 'songdoc' || cmd === 'video') {
+    if (!fullArg) return reply(`🎵 Usage: *${p}${cmd} Ahimi Mathaka*`)
     const isVid = cmd === 'video'
+    const isDoc = cmd === 'songdoc'
     const base = `yt_${Date.now()}`
     const outTpl = path.join(TMP_DIR, `${base}.%(ext)s`)
-    const finalFile = path.join(TMP_DIR, `${base}.${isVid ? 'mp4' : 'mp3'}`)
     try {
-      const isUrl = /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(fullArg)
-      let url = fullArg, title = 'YouTube Media', dur = ''
-      if (!isUrl) {
+      const ytIdMatch = fullArg.match(/(?:v=|youtu\.be\/|shorts\/)([A-Za-z0-9_-]{11})/)
+      let info = null
+      if (ytIdMatch) {
+        try {
+          const v = await searchYT({ videoId: ytIdMatch[1] })
+          if (v?.title) info = { url: fullArg, title: v.title, dur: v.timestamp || '-', channel: v.author?.name || 'YouTube', views: v.views ? Number(v.views).toLocaleString() : '-', thumb: v.thumbnail || v.image, sec: v.seconds || 0 }
+        } catch {}
+        if (!info) info = { url: fullArg, title: 'YouTube Media', dur: '-', channel: 'YouTube', views: '-', thumb: '', sec: 0 }
+      } else {
         const res = await searchYT(fullArg)
         const v = res?.videos?.[0]
         if (!v) return reply('❌ Song/Video eka hambune naha.')
         if (v.seconds > (isVid ? 600 : 900)) return reply(`❌ Godak digai (${v.timestamp}).`)
-        url = v.url; title = v.title; dur = v.timestamp
+        info = {
+          url: v.url,
+          title: v.title,
+          dur: v.timestamp || '-',
+          channel: v.author?.name || 'YouTube',
+          views: v.views ? Number(v.views).toLocaleString() : '-',
+          thumb: v.thumbnail || v.image,
+          sec: v.seconds || 0
+        }
       }
-      await reply(`${isVid ? '🎬' : '🎵'} *Downloading...*\n📌 ${title} ${dur ? `(${dur})` : ''}`)
+
       const dlArgs = isVid
-        ? ['--no-playlist', '--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-f', 'bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best[ext=mp4]', '--merge-output-format', 'mp4', '-o', outTpl, url]
-        : ['--no-playlist', '--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-x', '--audio-format', 'mp3', '--audio-quality', '128K', '-o', outTpl, url]
-      await execFileAsync('yt-dlp', dlArgs, { timeout: 180000 })
-      if (!fs.existsSync(finalFile)) throw new Error('Download failed.')
-      if (fs.statSync(finalFile).size > 55 * 1024 * 1024) throw new Error('File > 55MB.')
-      const buf = fs.readFileSync(finalFile)
-      if (isVid) return await sock.sendMessage(jid, { video: buf, caption: `🎬 *${title}*` }, { quoted: m })
-      return await sock.sendMessage(jid, { audio: buf, mimetype: 'audio/mpeg', fileName: `${title.slice(0, 40)}.mp3` }, { quoted: m })
+        ? ['--no-playlist', '--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-f', 'best[height<=480][ext=mp4]/bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]', '--merge-output-format', 'mp4', '-o', outTpl, info.url]
+        : isDoc
+          ? ['--no-playlist', '--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-x', '--audio-format', 'mp3', '--audio-quality', '128K', '-o', outTpl, info.url]
+          : ['--no-playlist', '--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-f', 'bestaudio[ext=m4a]/bestaudio[abr<=128]/bestaudio', '-o', outTpl, info.url]
+
+      const dlPromise = execFileAsync('yt-dlp', dlArgs, { timeout: 150000 })
+
+      const card =
+        `${isVid ? '🎬' : '🎵'} *${info.title}*\n\n` +
+        `╭──────────────────\n` +
+        `│ ⏱️ *Duration:* ${info.dur}\n` +
+        `│ 📺 *Channel:* ${info.channel}\n` +
+        `│ 👁️ *Views:* ${info.views}\n` +
+        `╰──────────────────\n\n` +
+        `⏳ _Sending ${isVid ? 'Video' : 'Audio'} automatically..._\n` +
+        `> ⚡ *${curSettings.botName} MUSIC*`
+
+      if (info.thumb) {
+        try { await sock.sendMessage(jid, { image: { url: info.thumb }, caption: card }, { quoted: m }) }
+        catch { await reply(card) }
+      } else {
+        await reply(card)
+      }
+
+      await dlPromise
+
+      const foundName = fs.readdirSync(TMP_DIR).find(f => f.startsWith(base))
+      if (!foundName) throw new Error('Download failed.')
+      let finalPath = path.join(TMP_DIR, foundName)
+
+      if (!isVid && !isDoc && !foundName.endsWith('.m4a') && !foundName.endsWith('.mp3')) {
+        const mp3Fallback = path.join(TMP_DIR, `${base}.mp3`)
+        await execFileAsync('ffmpeg', ['-y', '-i', finalPath, '-vn', '-b:a', '128k', mp3Fallback], { timeout: 60000 })
+        finalPath = mp3Fallback
+      }
+
+      if (fs.statSync(finalPath).size > 55 * 1024 * 1024) throw new Error('File > 55MB.')
+      const buf = fs.readFileSync(finalPath)
+      const safeName = info.title.replace(/[\\/:*?"<>|]/g, '').slice(0, 45) || 'CrashDelta_Music'
+
+      sock.sendMessage(jid, { react: { text: '✅', key: m.key } }).catch(() => {})
+
+      if (isVid) {
+        return await sock.sendMessage(jid, { video: buf, caption: `🎬 *${info.title}*` }, { quoted: m })
+      }
+      if (isDoc) {
+        return await sock.sendMessage(jid, { document: buf, mimetype: 'audio/mpeg', fileName: `${safeName}.mp3` }, { quoted: m })
+      }
+      const isM4a = finalPath.endsWith('.m4a')
+      return await sock.sendMessage(jid, {
+        audio: buf,
+        mimetype: isM4a ? 'audio/mp4' : 'audio/mpeg',
+        fileName: `${safeName}.${isM4a ? 'm4a' : 'mp3'}`
+      }, { quoted: m })
     } catch (e) {
       return reply(`❌ ${e.message}`)
     } finally {

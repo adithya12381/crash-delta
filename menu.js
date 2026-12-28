@@ -1,8 +1,12 @@
 import fs from 'fs'
 import path from 'path'
+import { generateWAMessageFromContent, prepareWAMessageMedia, proto } from 'baileys'
+
 export const menuAliases = [
   'menu', 'help', 'submenu',
-  'sysmenu', 'textmenu', 'mathmenu', 'funmenu', 'mediamenu', 'groupmenu', 'ownermenu', 'extramenu', 'specialmenu', 'gamesmenu', 'creatormenu', 'ultramenu', 'admenu', 'promenu'
+  'sysmenu', 'textmenu', 'mathmenu', 'funmenu', 'mediamenu',
+  'groupmenu', 'ownermenu', 'extramenu', 'specialmenu', 'gamesmenu',
+  'creatormenu', 'ultramenu', 'admenu', 'promenu', 'othermenu'
 ]
 
 function fmtTime(ms) {
@@ -12,215 +16,305 @@ function fmtTime(ms) {
   return `${d > 0 ? d + 'd ' : ''}${h}h ${m}m ${sec}s`
 }
 
+const cmdCard = (p, name, desc) => `┌┤ ⚡ *Command:* ${p}${name}\n└┤ 📝 _${desc}_`
+
 export async function handleMenuCommand({ sock, m, jid, cmd, args, prefix, curSettings, botState, activeBots }) {
   const p = prefix
+  const bp = path.join('./sessions', botState.number, 'banner.jpg')
+  const hasBanner = fs.existsSync(bp)
+  const isBtnMode = curSettings.uiMode === 'button'
 
-  async function sendTracked(text, useBanner = false) {
-    const bp = path.join('./sessions', botState.number, 'banner.jpg')
-    const payload = (useBanner && fs.existsSync(bp)) ? { image: fs.readFileSync(bp), caption: text } : { text }
+  const subMenus = {
+    '1': {
+      alias: 'sysmenu', name: 'System & Info', emoji: '⚡',
+      items: [
+        ['ping', 'Check Bot Response Speed'],
+        ['alive', 'Bot Status & RAM Usage'],
+        ['uptime', 'Continuous Online Time'],
+        ['time', 'Current Sri Lanka Time'],
+        ['date', 'Today Date (SL)'],
+        ['id', 'Get Chat & User ID'],
+        ['botname', 'View Current Bot Name'],
+        ['owner', 'View Bot Owner Number']
+      ]
+    },
+    '2': {
+      alias: 'textmenu', name: 'Text & Utility', emoji: '📝',
+      items: [
+        ['echo <txt>', 'Repeat Your Text'],
+        ['reverse <txt>', 'Reverse Text Backwards'],
+        ['upper <txt>', 'Convert to UPPERCASE'],
+        ['lower <txt>', 'Convert to lowercase'],
+        ['count <txt>', 'Count Characters & Words'],
+        ['mock <txt>', 'MoCkInG CaPs Style'],
+        ['space <txt>', 'S p a c e d Out Text'],
+        ['repeat <n> <txt>', 'Repeat Text N Times'],
+        ['vowels <txt>', 'Count Vowels in Text'],
+        ['palindrome <txt>', 'Check Palindrome Word'],
+        ['binary <txt>', 'Encode Text to Binary'],
+        ['unbinary <bin>', 'Decode Binary to Text'],
+        ['base64 <txt>', 'Encode Text to Base64'],
+        ['unbase64 <b64>', 'Decode Base64 to Text'],
+        ['pass [len]', 'Generate Strong Password']
+      ]
+    },
+    '3': {
+      alias: 'mathmenu', name: 'Math & Converters', emoji: '🧮',
+      items: [
+        ['calc <expr>', 'Smart Math Calculator'],
+        ['square <n>', 'Square of a Number'],
+        ['cube <n>', 'Cube of a Number'],
+        ['sqrt <n>', 'Square Root Calculator'],
+        ['table <n>', 'Multiplication Table (1-12)'],
+        ['percent <%> <tot>', 'Percentage Calculator'],
+        ['bmi <kg> <cm>', 'Body Mass Index Check'],
+        ['random <a> <b>', 'Random Number Generator'],
+        ['age <YYYY-MM-DD>', 'Calculate Exact Age'],
+        ['km2mi <n>', 'Kilometers to Miles'],
+        ['mi2km <n>', 'Miles to Kilometers'],
+        ['c2f <n>', 'Celsius to Fahrenheit'],
+        ['f2c <n>', 'Fahrenheit to Celsius'],
+        ['even <n>', 'Check Even or Odd'],
+        ['prime <n>', 'Check Prime Number'],
+        ['leap <year>', 'Check Leap Year']
+      ]
+    },
+    '4': {
+      alias: 'funmenu', name: 'Fun & Games', emoji: '🎲',
+      items: [
+        ['dice', 'Roll a 6-Sided Dice'],
+        ['coin', 'Flip Heads or Tails'],
+        ['choose <a, b>', 'Pick Randomly From List'],
+        ['8ball <question>', 'Ask Magic 8-Ball'],
+        ['rate <thing>', 'Rate Anything Out of 100'],
+        ['love <a & b>', 'Fun Love Match Meter'],
+        ['joke', 'Get a Random Joke'],
+        ['quote', 'Get Motivational Quote'],
+        ['greet', 'Time-Based Sri Lanka Greeting']
+      ]
+    },
+    '5': {
+      alias: 'mediamenu', name: 'Media & YouTube', emoji: '🎬',
+      items: [
+        ['song <name/url>', 'Fast Song Card + Audio'],
+        ['songdoc <name>', 'Download Song as MP3 Doc'],
+        ['video <name/url>', 'Download 480p YT Video'],
+        ['sticker / s', 'Photo/Video to Sticker'],
+        ['toimg', 'Convert Sticker to Photo'],
+        ['tomp3', 'Extract MP3 From Video'],
+        ['dp', 'Get User Profile Picture'],
+        ['gpdp', 'Get Group Profile Picture']
+      ]
+    },
+    '6': {
+      alias: 'groupmenu', name: 'Group Tools', emoji: '👥',
+      items: [
+        ['groupinfo', 'View Full Group Details'],
+        ['admins', 'List All Group Admins'],
+        ['tagall <msg>', 'Mention All Members'],
+        ['link', 'Get Group Invite Link'],
+        ['kick', 'Remove Member (Admin)'],
+        ['promote', 'Promote Member to Admin'],
+        ['demote', 'Remove Admin Role'],
+        ['mute', 'Lock Group (Admins Only)'],
+        ['unmute', 'Unlock Group (Everyone)']
+      ]
+    },
+    '7': {
+      alias: 'ownermenu', name: 'Owner Settings', emoji: '⚙️',
+      items: [
+        ['settings', 'Open Interactive Configure Panel'],
+        ['setname <name>', 'Rename Your Bot'],
+        ['setimg', 'Set Bot Banner Photo'],
+        ['antidelete on/off', 'Catch Deleted Messages'],
+        ['antiedit on/off', 'Catch Edited Messages'],
+        ['autoview on/off', 'Auto View Contacts Status'],
+        ['autoreact on/off', 'Auto Like Contacts Status'],
+        ['autoreply on/off', 'Auto Text Replies'],
+        ['welcome on/off', 'Group Member Welcome'],
+        ['antilink on/off', 'Group Link Blocker'],
+        ['mode <type>', 'public / private / inbox / groups']
+      ]
+    },
+    '8': {
+      alias: 'extramenu', name: 'Useful & Tools', emoji: '🛠️',
+      items: [
+        ['weather <city>', 'Live City Weather Report'],
+        ['qr <text>', 'Generate QR Code Photo'],
+        ['tr <lang> <txt>', 'Translate Any Language'],
+        ['tts <lang> <txt>', 'Quick Text to Voice'],
+        ['wiki <topic>', 'Wikipedia Topic Summary'],
+        ['dict <word>', 'English Dictionary Lookup'],
+        ['currency <a> <F> <T>', 'Live Currency Converter'],
+        ['country <name>', 'Country Capital & Info'],
+        ['github <user>', 'GitHub Profile Lookup'],
+        ['ytsearch <query>', 'Search Top 5 YT Videos'],
+        ['short <url>', 'Shorten Long Links'],
+        ['ip <ip>', 'IP Country & ISP Info'],
+        ['poll <Q|A|B>', 'Create Native WhatsApp Poll'],
+        ['remind <min> <msg>', 'Set Reminder Timer'],
+        ['note / getnote / notes / delnote', 'Personal Notes'],
+        ['todo / todos / done', 'To-Do Task Manager'],
+        ['unit / discount / split / countdown', 'Everyday Calculators'],
+        ['fancy <txt>', 'Stylish Unicode Fonts'],
+        ['readmore <t|b>', 'WhatsApp Read-More Text']
+      ]
+    },
+    '9': {
+      alias: 'specialmenu', name: 'Media Studio', emoji: '🎞️',
+      items: [
+        ['vsplit <n/status>', 'Split Video Into Parts'],
+        ['trim <00:10> <00:40>', 'Cut Video/Audio Clip'],
+        ['save', 'Save Friend Status Media'],
+        ['take <Pack|Auth>', 'Rebrand Sticker Info'],
+        ['tiktok <url>', 'Download TikTok Video'],
+        ['ttinfo <url>', 'TikTok Views/Likes Stats'],
+        ['hashtags <topic>', 'Viral TikTok Tags & Captions'],
+        ['bass', 'Bass Boost Song/Audio'],
+        ['chipmunk', 'Funny Chipmunk Voice'],
+        ['speed <0.5-2.0>', 'Change Audio Speed'],
+        ['slowmo / vreverse', 'Slow-Mo or Reverse Video'],
+        ['togif / mutevid', 'Make GIF or Mute Video'],
+        ['blur / bw', 'Blur or Black & White Photo']
+      ]
+    },
+    '10': {
+      alias: 'gamesmenu', name: 'Games & Economy', emoji: '🎮',
+      items: [
+        ['daily', 'Claim Daily Bonus Coins'],
+        ['work', 'Work Mini-Jobs for Coins'],
+        ['bal', 'Check Coins, XP & Wins'],
+        ['slot <bet>', 'Play Slot Machine 🎰'],
+        ['rps <pick>', 'Rock Paper Scissors'],
+        ['guess <1-20>', 'Guess Number (+500 Coins)'],
+        ['trivia & ans <A-D>', 'Group Quiz Game'],
+        ['top', 'Top 5 Richest Players 🏆']
+      ]
+    },
+    '11': {
+      alias: 'creatormenu', name: 'Creator Studio', emoji: '🎭',
+      items: [
+        ['lyrics <song>', 'Fetch Song Lyrics'],
+        ['dl / fb / ig <url>', 'Download FB/IG/X Videos'],
+        ['ytthumb <name>', 'Get YouTube HD Cover'],
+        ['reverb / robot', 'Studio Echo & Robot Voice'],
+        ['pixel / mirror / invert', 'Pro Photo Filters'],
+        ['walink <num> [msg]', 'Direct wa.me Chat Link'],
+        ['ship <a & b>', 'Fun Group Ship Meter'],
+        ['riddle & rans', 'Brain Teaser Riddles'],
+        ['fact', 'Amazing World Facts']
+      ]
+    },
+    '12': {
+      alias: 'ultramenu', name: 'Ultra Pro Studio', emoji: '🚀',
+      items: [
+        ['8d', '360° 8D Surround Audio'],
+        ['nightcore', 'Nightcore Music Remix'],
+        ['boomerang', 'Instagram Boomerang Loop'],
+        ['sketch', 'Pencil Sketch Drawing'],
+        ['news / news si', 'Ada Derana Breaking News'],
+        ['movie <name>', 'Movie/Cartoon Info + Poster'],
+        ['trailer <name>', 'Download Official Trailer'],
+        ['anime <name>', 'Anime Details & Cover'],
+        ['ss <url>', 'Live Website Screenshot'],
+        ['ringtone <song>', '25s MP3 Ringtone Maker'],
+        ['dns <domain>', 'Website IP & Host Country']
+      ]
+    },
+    '13': {
+      alias: 'admenu', name: 'Ad Voice Studio', emoji: '🎙️',
+      items: [
+        ['ad <text>', 'Male Human Studio Ad Voice'],
+        ['adf <text>', 'Female Human Studio Ad Voice'],
+        ['admusic <text>', 'Mix Male Ad Over Beat'],
+        ['admusicf <text>', 'Mix Female Ad Over Beat'],
+        ['voice <text>', 'Natural Human Narration'],
+        ['addvoice <k|txt>', 'Add Keyword Auto-Voice'],
+        ['voices / delvoice', 'Manage Keyword Voices']
+      ]
+    },
+    '14': {
+      alias: 'promenu', name: 'AI, PDF & Pro Tools', emoji: '🧠',
+      items: [
+        ['ai <question>', 'Ask Gemini AI Assistant'],
+        ['aichat on/off', 'AI Auto-Chat in Inbox'],
+        ['topdf [name]', 'Convert Photo to PDF'],
+        ['addpdf & makepdf', 'Combine Photos to 1 PDF'],
+        ['compress', 'Shrink Large Video Size'],
+        ['adscript <item>', 'Write 3 Catchy Ad Scripts']
+      ]
+    },
+    '15': {
+      alias: 'othermenu', name: 'Other Pro Menu', emoji: '✨',
+      items: [
+        ['freebot / pair <num>', 'Pair Another WhatsApp Bot'],
+        ['jid', 'Get Chat & User JID'],
+        ['creacts [emoji]', 'View/Set Cmd React Emoji'],
+        ['chinfo <url>', 'Get WhatsApp Channel Info'],
+        ['getprivacy', 'View Your Privacy Settings'],
+        ['getpp [num/reply]', 'Get Profile Photo of Number'],
+        ['npm <pkg>', 'Get NPM Package Details'],
+        ['save', 'Save WhatsApp Status'],
+        ['weather <city>', 'City Weather Details'],
+        ['forward <num>', 'Forward Replied Message'],
+        ['prefix <sym>', 'Change Command Prefix'],
+        ['statusreply <on/msg>', 'Auto Reply to Status'],
+        ['websettings', 'Open Web Control Panel'],
+        ['deltaai <question>', 'Talk With Crash Delta AI'],
+        ['ttp <text>', 'Stylish Text-to-Sticker 🎨'],
+        ['schedule <min> <num> <msg>', 'Schedule Future Message ⏰'],
+        ['setpin <pin/off>', 'Lock Website With Admin PIN 🔐']
+      ]
+    }
+  }
+
+  async function sendFancy(text, useBanner, sections, btnTitle) {
+    botState.lastMenuChat.set(jid, Date.now())
+    if (isBtnMode && sections) {
+      try {
+        let headerObj = { title: `⚡ ${curSettings.botName}`, hasMediaAttachment: false }
+        if (useBanner && hasBanner) {
+          try {
+            const media = await prepareWAMessageMedia({ image: fs.readFileSync(bp) }, { upload: sock.waUploadToServer })
+            headerObj = { title: `⚡ ${curSettings.botName}`, hasMediaAttachment: true, imageMessage: media.imageMessage }
+          } catch {}
+        }
+        const msg = generateWAMessageFromContent(jid, {
+          viewOnceMessage: {
+            message: {
+              messageContextInfo: { deviceListMetadata: {}, deviceListMetadataVersion: 2 },
+              interactiveMessage: proto.Message.InteractiveMessage.create({
+                header: proto.Message.InteractiveMessage.Header.create(headerObj),
+                body: proto.Message.InteractiveMessage.Body.create({ text }),
+                footer: proto.Message.InteractiveMessage.Footer.create({ text: `⚡ ${curSettings.botName} • v13.0 PRO` }),
+                nativeFlowMessage: proto.Message.InteractiveMessage.NativeFlowMessage.create({
+                  buttons: [{
+                    name: 'single_select',
+                    buttonParamsJson: JSON.stringify({ title: btnTitle, sections })
+                  }]
+                })
+              })
+            }
+          }
+        }, { quoted: m, userJid: sock.user.id })
+
+        await sock.relayMessage(jid, msg.message, {
+          messageId: msg.key.id,
+          additionalNodes: [{
+            tag: 'biz', attrs: {},
+            content: [{ tag: 'interactive', attrs: { type: 'native_flow', v: '1' }, content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }] }]
+          }]
+        })
+        if (msg.key?.id) botState.menuMsgs.set(msg.key.id, Date.now())
+        return
+      } catch {}
+    }
+
+    const payload = (useBanner && hasBanner) ? { image: fs.readFileSync(bp), caption: text } : { text }
     const sent = await sock.sendMessage(jid, payload, { quoted: m })
     if (sent?.key?.id) {
       botState.menuMsgs.set(sent.key.id, Date.now())
       if (botState.menuMsgs.size > 100) botState.menuMsgs.delete(botState.menuMsgs.keys().next().value)
-    }
-    botState.lastMenuChat.set(jid, Date.now())
-    return sent
-  }
-
-  const subMenus = {
-    '1': {
-      alias: 'sysmenu',
-      title: '1️⃣ SYSTEM & INFO MENU',
-      body:
-        `• *${p}ping* - Bot speed check\n` +
-        `• *${p}alive* - Bot status & RAM\n` +
-        `• *${p}uptime* - Online wela inna welawa\n` +
-        `• *${p}time* - Sri Lanka welawa\n` +
-        `• *${p}date* - Ada dinaya\n` +
-        `• *${p}id* - Chat & User ID\n` +
-        `• *${p}botname* - Bot ge nama\n` +
-        `• *${p}owner* - Owner number eka`
-    },
-    '2': {
-      alias: 'textmenu',
-      title: '2️⃣ TEXT & UTILITY MENU',
-      body:
-        `• *${p}echo <txt>* - Akuru repeat karanna\n` +
-        `• *${p}reverse <txt>* - Pitupasata harawanna\n` +
-        `• *${p}upper <txt>* / *${p}lower <txt>*\n` +
-        `• *${p}count <txt>* - Akuru & wachana ganana\n` +
-        `• *${p}mock <txt>* - MoCkInG style\n` +
-        `• *${p}space <txt>* - S p a c e d text\n` +
-        `• *${p}repeat <n> <txt>* - N warayak yawanawa\n` +
-        `• *${p}vowels <txt>* - Vowels ganana\n` +
-        `• *${p}palindrome <txt>* - Palindrome check\n` +
-        `• *${p}binary <txt>* / *${p}unbinary*\n` +
-        `• *${p}base64 <txt>* / *${p}unbase64*\n` +
-        `• *${p}pass [len]* - Strong password hadanna`
-    },
-    '3': {
-      alias: 'mathmenu',
-      title: '3️⃣ MATH & CONVERTERS MENU',
-      body:
-        `• *${p}calc <ganana>* - Calculator\n` +
-        `• *${p}square <n>* / *${p}cube <n>* / *${p}sqrt <n>*\n` +
-        `• *${p}table <n>* - Multiplication table\n` +
-        `• *${p}percent <%> <total>* - Prathishatha\n` +
-        `• *${p}bmi <kg> <cm>* - BMI calculator\n` +
-        `• *${p}random <a> <b>* - Random ankayak\n` +
-        `• *${p}age <YYYY-MM-DD>* - Wayasa balanna\n` +
-        `• *${p}km2mi <n>* / *${p}mi2km <n>*\n` +
-        `• *${p}c2f <n>* / *${p}f2c <n>*\n` +
-        `• *${p}even <n>* / *${p}prime <n>* / *${p}leap <year>*`
-    },
-    '4': {
-      alias: 'funmenu',
-      title: '4️⃣ FUN & GAMES MENU',
-      body:
-        `• *${p}dice* - Dice ekak danna\n` +
-        `• *${p}coin* - Kasiya udadanna\n` +
-        `• *${p}choose <a, b, c>* - Ekak thoranna\n` +
-        `• *${p}8ball <prashnaya>* - Magic 8-ball\n` +
-        `• *${p}rate <deyak>* - 100n lakunu denna\n` +
-        `• *${p}love <a & b>* - Love percentage\n` +
-        `• *${p}joke* - Random joke\n` +
-        `• *${p}quote* - Motivational quote\n` +
-        `• *${p}greet* - Welawata anuwa suba pathum`
-    },
-    '5': {
-      alias: 'mediamenu',
-      title: '5️⃣ MEDIA & YOUTUBE MENU',
-      body:
-        `• *${p}song <nama/link>* - YT MP3 Sindu\n` +
-        `• *${p}video <nama/link>* - YT MP4 Video\n` +
-        `• *${p}sticker* / *${p}s* - Photo/Video sticker\n` +
-        `• *${p}toimg* - Sticker ekak Photo karanna\n` +
-        `• *${p}tomp3* - Video/Voice ekak MP3 karanna\n` +
-        `• *${p}dp* - User Profile Pic ganna\n` +
-        `• *${p}gpdp* - Group Profile Pic ganna`
-    },
-    '6': {
-      alias: 'groupmenu',
-      title: '6️⃣ GROUP TOOLS MENU',
-      body:
-        `• *${p}groupinfo* - Group wisthara\n` +
-        `• *${p}admins* - Admin list eka\n` +
-        `• *${p}tagall <msg>* - Hamotama mention\n` +
-        `• *${p}link* - Group invite link\n` +
-        `• *${p}kick* - Member kenek ain karanna\n` +
-        `• *${p}promote* / *${p}demote* - Admin denna/ganna\n` +
-        `• *${p}mute* / *${p}unmute* - Group lock/unlock`
-    },
-    '14': {
-      alias: 'promenu',
-      title: '1️⃣4️⃣ AI, PDF & PRO TOOLS',
-      body:
-        `• *${p}ai <prashnaya>* - Smart AI Chat 🧠\n` +
-        `• *${p}aichat on/off* - Private AI Auto-Chat 🤖\n` +
-        `• *${p}topdf [name]* - Photo ekak PDF karanna 📄\n` +
-        `• *${p}addpdf* & *${p}makepdf* - Multi-page PDF 📚\n` +
-        `• *${p}compress* - Video size adu karanna 🗜️\n` +
-        `• *${p}adscript <product>* - Ad Scripts hadanna ✍️`
-    },
-    '13': {
-      alias: 'admenu',
-      title: '1️⃣3️⃣ AD VOICE STUDIO (HUMAN AI)',
-      body:
-        `• *${p}ad <text>* - Male Studio Ad Voice 🎙️\n` +
-        `• *${p}adf <text>* - Female Studio Ad Voice 👩‍🎤\n` +
-        `• *${p}admusic <text>* - Music ekka Radio Ad (reply beat) 🎶\n` +
-        `• *${p}admusicf <text>* - Music ekka Female Ad 🎶\n` +
-        `• *${p}voice <text>* - Natural Human Voice 🗣️\n\n` +
-        `💡 _Sinhala akuren liwwoth Sri Lankan human voice enawa!_`
-    },
-    '12': {
-      alias: 'ultramenu',
-      title: '1️⃣2️⃣ ULTRA PRO STUDIO',
-      body:
-        `• *${p}8d* - 360° 8D Surround Audio 🎧\n` +
-        `• *${p}nightcore* - Nightcore Remix ⚡\n` +
-        `• *${p}boomerang* - Boomerang Video 🔁\n` +
-        `• *${p}sketch* - Pencil Sketch Art ✏️\n` +
-        `• *${p}news* / *${p}news si* - SL Breaking News 📰\n` +
-        `• *${p}movie <name>* - Movie & Cartoon Info + Poster 🎬\n` +
-        `• *${p}trailer <name>* - Official Trailer Video 🎞️\n` +
-        `• *${p}anime <name>* - Anime Search ⛩️\n` +
-        `• *${p}ss <url>* - Website Screenshot 📸\n` +
-        `• *${p}ringtone <song>* - 25s Ringtone Maker 📱\n` +
-        `• *${p}dns <domain>* - Website Server Info 🌐`
-    },
-    '11': {
-      alias: 'creatormenu',
-      title: '1️⃣1️⃣ CREATOR & PRO STUDIO',
-      body:
-        `• *${p}lyrics <song>* - Song lyrics ganna\n` +
-        `• *${p}dl <link>* / *${p}fb* / *${p}ig* - Video download\n` +
-        `• *${p}ytthumb <name>* - YouTube HD Thumbnail\n` +
-        `• *${p}reverb* | *${p}robot* - Voice Echo / Robot\n` +
-        `• *${p}pixel* | *${p}mirror* | *${p}invert* - Photo FX\n` +
-        `• *${p}walink <num> [msg]* - Direct WhatsApp link\n` +
-        `• *${p}ship <a & b>* - Ship meter 💘\n` +
-        `• *${p}riddle* & *${p}rans* | *${p}fact*`
-    },
-    '10': {
-      alias: 'gamesmenu',
-      title: '🔟 GAMES & ECONOMY MENU',
-      body:
-        `• *${p}daily* | *${p}work* | *${p}bal* - Coins hoyanna\n` +
-        `• *${p}slot <bet>* - Slot Machine 🎰\n` +
-        `• *${p}rps <rock/paper/scissors>* - ✊✋✌️\n` +
-        `• *${p}guess <1-20>* - Ankaya anumanaya\n` +
-        `• *${p}trivia* & *${p}ans <A/B/C/D>* - Quiz\n` +
-        `• *${p}top* - Top 5 Leaderboard 🏆`
-    },
-    '9': {
-      alias: 'specialmenu',
-      title: '9️⃣ SPECIAL MEDIA STUDIO',
-      body:
-        `• *${p}vsplit <parts>* - Video kotas walata kadanna\n` +
-        `• *${p}vsplit status* - 30s WhatsApp Status clips\n` +
-        `• *${p}trim <00:10> <00:40>* - Video/Audio kapanna\n` +
-        `• *${p}tiktok <link>* - TikTok download\n` +
-        `• *${p}ttinfo <link>* - TikTok Views/Likes stats\n` +
-        `• *${p}hashtags <topic>* - Viral Hashtags & Captions\n` +
-        `• *${p}bass* - Bass Boost audio\n` +
-        `• *${p}chipmunk* - Funny chipmunk voice\n` +
-        `• *${p}speed <0.5-2.0>* - Audio speed wenas karanna\n` +
-        `• *${p}togif* | *${p}mutevid* - GIF / Mute video\n` +
-        `• *${p}blur* | *${p}bw* - Photo Blur / Black & White\n` +
-        `• *${p}save* - Status Photo/Video save karanna\n` +
-        `• *${p}take <Pack|Author>* - Sticker nama wenas karanna\n` +
-        `• *${p}slowmo* | *${p}vreverse* - Slow-Mo / Reverse video`
-    },
-    '8': {
-      alias: 'extramenu',
-      title: '8️⃣ USEFUL & TOOLS MENU',
-      body:
-        `• *${p}weather <city>* | *${p}qr <txt>*\n` +
-        `• *${p}tr <lang> <txt>* | *${p}tts <lang> <txt>*\n` +
-        `• *${p}wiki <topic>* | *${p}dict <word>*\n` +
-        `• *${p}currency <amt> <FROM> <TO>*\n` +
-        `• *${p}country <name>* | *${p}github <user>*\n` +
-        `• *${p}ytsearch <q>* | *${p}short <url>* | *${p}ip <ip>*\n` +
-        `• *${p}poll <Q|A|B>* | *${p}remind <min> <msg>*\n` +
-        `• *${p}note* / *${p}getnote* / *${p}notes* / *${p}delnote*\n` +
-        `• *${p}todo* / *${p}todos* / *${p}done*\n` +
-        `• *${p}unit* | *${p}discount* | *${p}split* | *${p}countdown*\n` +
-        `• *${p}fancy <txt>* | *${p}readmore <top|bot>*`
-    },
-    '7': {
-      alias: 'ownermenu',
-      title: '7️⃣ OWNER SETTINGS MENU',
-      body:
-        `• *${p}settings* - Dan settings balanna\n` +
-        `• *${p}antidelete on/off* - Makuwa msg allanna\n` +
-        `• *${p}antiedit on/off* - Edit msg allanna\n` +
-        `• *${p}autoview on/off* - Auto Status View\n` +
-        `• *${p}autoreact on/off* - Auto Status React\n` +
-        `• *${p}autoreply on/off* - Auto Reply\n` +
-        `• *${p}welcome on/off* - Group Welcome\n` +
-        `• *${p}antilink on/off* - Group Anti-Link\n` +
-        `• *${p}mode public/private* - Bot mode`
     }
   }
 
@@ -233,30 +327,63 @@ export async function handleMenuCommand({ sock, m, jid, cmd, args, prefix, curSe
 
   if (pick) {
     const sub = subMenus[pick]
-    return sendTracked(
-      `⚡ *${curSettings.botName}* ⚡\n` +
-      `📂 *${sub.title}*\n` +
-      `━━━━━━━━━━━━━━━━━━\n` +
-      `${sub.body}\n` +
-      `━━━━━━━━━━━━━━━━━━\n` +
-      `↩️ _Main Menu ekata *0* ho *${p}menu* gahanna_`
-    )
+    const cards = sub.items.map(([cName, cDesc]) => cmdCard(p, cName, cDesc)).join('\n\n')
+    const subText =
+      `╭───「 ${sub.emoji} *${sub.name.toUpperCase()}* 」───╮\n` +
+      `│ 🤖 *Bot:* ${curSettings.botName}\n` +
+      `│ ⌨️ *Prefix:* ${p}  |  📦 *Cmds:* ${sub.items.length}\n` +
+      `╰─────────────────────────╯\n\n` +
+      `${cards}\n\n` +
+      `╭─────────────────────────╮\n` +
+      `│ ↩️ _Reply *0* or *${p}menu* for Main Menu_\n` +
+      `╰─────────────────────────╯`
+
+    const navSections = [{
+      title: '📂 Switch Menu',
+      rows: [
+        { title: '🏠 Back to Main Menu', description: 'Return to all categories', id: 'menu:0' },
+        ...Object.entries(subMenus).map(([k, v]) => ({
+          title: `${v.emoji} ${k}. ${v.name}`,
+          description: `${v.items.length} commands (${p}${v.alias})`,
+          id: `menu:${k}`
+        }))
+      ]
+    }]
+    return sendFancy(subText, false, navSections, '📂 Switch Menu')
   }
 
-  return sendTracked(
-    `⚡ *${curSettings.botName} — MAIN MENU* ⚡\n\n` +
-    `⏱️ *Uptime:* ${fmtTime(Date.now() - botState.startTime)}\n` +
-    `⌨️ *Prefix:* ${p}  |  🔒 *Mode:* ${curSettings.mode.toUpperCase()}\n` +
-    `🌐 *Active Bots:* ${activeBots.size}\n\n` +
-    `📌 *Wargaya thora ilakkamak (1-14) ewanna:*\n` +
-    `1️⃣ *System & Info* (${p}sysmenu)\n` +
-    `2️⃣ *Text & Utility* (${p}textmenu)\n` +
-    `3️⃣ *Math & Converters* (${p}mathmenu)\n` +
-    `4️⃣ *Fun & Games* (${p}funmenu)\n` +
-    `5️⃣ *Media & YouTube* (${p}mediamenu)\n` +
-    `6️⃣ *Group Tools* (${p}groupmenu)\n` +
-    `7️⃣ *Owner Settings* (${p}ownermenu)\n    ` + `8️⃣ *Useful & Tools* (${p}extramenu)\n    ` + `9️⃣ *Special Media Studio* (${p}specialmenu)\n    ` + `🔟 *Games & Economy* (${p}gamesmenu)\n    ` + `1️⃣1️⃣ *Creator & Pro Studio* (${p}creatormenu)\n    ` + `1️⃣2️⃣ *Ultra Pro Studio* (${p}ultramenu)\n    ` + `1️⃣3️⃣ *Ad Voice Studio* (${p}admenu)\n    ` + `1️⃣4️⃣ *AI, PDF & Pro Tools* (${p}promenu)\n\n` +
-    `💡 _Menu ekata Reply karala *1-14* ewanna (ho *${p}menu 1* gahanna)_`,
-    true
-  )
+  const ram = (process.memoryUsage().rss / 1024 / 1024).toFixed(1)
+  const totalCmds = Object.values(subMenus).reduce((a, b) => a + b.items.length, 0)
+  const catLines = Object.entries(subMenus)
+    .map(([k, v]) => `│ *${k.padStart(2, '0')}.* ${v.emoji} *${v.name}* _(${v.items.length})_`)
+    .join('\n')
+
+  const mainText =
+    `╭━━━━━━━━━━━━━━━━━━━━━━━╮\n` +
+    `┃  ⚡ *${curSettings.botName} • MAIN MENU* ⚡\n` +
+    `╰━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` +
+    `╭───「 📊 *SYSTEM STATUS* 」───╮\n` +
+    `│ 👑 *Owner:* +${botState.number}\n` +
+    `│ ⏱️ *Uptime:* ${fmtTime(Date.now() - botState.startTime)}\n` +
+    `│ 💾 *RAM:* ${ram} MB  |  🌐 *Bots:* ${activeBots.size}\n` +
+    `│ ⌨️ *Prefix:* ${p}  |  🔒 *Mode:* ${curSettings.mode.toUpperCase()}\n` +
+    `│ 📦 *Total Commands:* ${totalCmds}+\n` +
+    `╰─────────────────────────╯\n\n` +
+    `╭───「 📂 *COMMAND CATEGORIES* 」───╮\n` +
+    `${catLines}\n` +
+    `╰─────────────────────────────╯\n\n` +
+    (isBtnMode
+      ? `👇 _Pahala *Select Category* button eka obanna (ho *1-15* reply karanna)!_`
+      : `💡 _Menu ekata Reply karala *1-15* ilakkamak ewanna (ho *${p}menu 15*)_`)
+
+  const mainSections = [{
+    title: '📂 Select Command Category',
+    rows: Object.entries(subMenus).map(([k, v]) => ({
+      title: `${v.emoji} ${k}. ${v.name}`,
+      description: `${v.items.length} commands • ${p}${v.alias}`,
+      id: `menu:${k}`
+    }))
+  }]
+
+  return sendFancy(mainText, true, mainSections, '📂 Select Category')
 }
