@@ -1,3 +1,4 @@
+import { getBannerBuffer, getBannerMedia } from './banner_cache.js'
 import fs from 'fs'
 import path from 'path'
 import { generateWAMessageFromContent, prepareWAMessageMedia, proto } from 'baileys'
@@ -275,7 +276,7 @@ export async function handleMenuCommand({ sock, m, jid, cmd, args, prefix, curSe
         let headerObj = { title: `⚡ ${curSettings.botName}`, hasMediaAttachment: false }
         if (useBanner && hasBanner) {
           try {
-            const media = await prepareWAMessageMedia({ image: fs.readFileSync(bp) }, { upload: sock.waUploadToServer })
+            const media = await getBannerMedia(botState.number, sock)
             headerObj = { title: `⚡ ${curSettings.botName}`, hasMediaAttachment: true, imageMessage: media.imageMessage }
           } catch {}
         }
@@ -310,7 +311,8 @@ export async function handleMenuCommand({ sock, m, jid, cmd, args, prefix, curSe
       } catch {}
     }
 
-    const payload = (useBanner && hasBanner) ? { image: fs.readFileSync(bp), caption: text } : { text }
+    const bBuf = (useBanner && hasBanner) ? getBannerBuffer(botState.number) : null
+    const payload = bBuf ? { image: bBuf, caption: text } : { text }
     const sent = await sock.sendMessage(jid, payload, { quoted: m })
     if (sent?.key?.id) {
       botState.menuMsgs.set(sent.key.id, Date.now())

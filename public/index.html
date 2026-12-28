@@ -104,6 +104,7 @@
         <label>WhatsApp Number (947xxxxxxxx)</label>
         <input type="text" id="pairNum" placeholder="94783090301" />
         <button class="btn-full" id="pairBtn" onclick="getPairCode()">Get Pair Code 🚀</button>
+        <button class="btn-full btn-danger" onclick="quickLogout()">Logout / Disconnect Number 🔌</button>
         <div class="code-box" id="codeBox">
           <div style="font-size:0.8rem;color:var(--muted);">WhatsApp > Linked Devices > Link with phone number instead</div>
           <div class="code-val" id="pairCode">--------</div>
@@ -276,6 +277,13 @@
         const s = await (await fetch('/api/status/' + d.number)).json()
         if (s.status === 'open') { document.getElementById('pairStatus').innerText = '✅ Connected!'; refresh(); clearInterval(pollTimer) }
       }, 2500)
+    }
+    async function quickLogout() {
+      const num = document.getElementById('pairNum').value.replace(/[^0-9]/g, '')
+      if (!num) return document.getElementById('pairMsg').innerText = '❌ Number eka denna.'
+      const d = await (await fetch('/api/logout/' + num, { method:'POST', headers:pinHdr() })).json()
+      document.getElementById('pairMsg').innerText = d.ok ? '🔌 Disconnected! Dan aluth Pair Code ekak ganna puluwan.' : '❌ ' + d.error
+      document.getElementById('codeBox').style.display = 'none'; refresh()
     }
     function copyCode() { const c = document.getElementById('pairCode').innerText; navigator.clipboard?.writeText(c); alert('Copied: ' + c) }
 

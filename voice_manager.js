@@ -1,3 +1,4 @@
+import { clearBannerCache } from './banner_cache.js'
 import fs from 'fs'
 import path from 'path'
 import { execFile } from 'child_process'
@@ -44,6 +45,8 @@ export async function handlePendingConfigInput({ sock, m, jid, content, type, cu
     }
     const buf = await downloadMediaMessage({ key: m.key, message: content }, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
     fs.writeFileSync(path.join('./sessions', number, 'banner.jpg'), buf)
+      clearBannerCache(number)
+    clearBannerCache(number)
     await sock.sendMessage(jid, { text: `⚡ *CONFIG • UPDATED* ⚡\n\n🔑 *KEY:* BOT_IMAGE\n🏷️ *Value:* saved 🖼️` }, { quoted: m })
     return true
   }

@@ -1,3 +1,4 @@
+import { getBannerMedia, clearBannerCache } from './banner_cache.js'
 import fs from 'fs'
 import path from 'path'
 import { generateWAMessageFromContent, prepareWAMessageMedia, proto } from 'baileys'
@@ -100,7 +101,7 @@ export async function sendSettingsPanel({ sock, m, jid, prefix, curSettings, num
     let headerObj = { title: `⚡ ${curSettings.botName} SETTINGS`, hasMediaAttachment: false }
     if (fs.existsSync(bannerPath)) {
       try {
-        const media = await prepareWAMessageMedia({ image: fs.readFileSync(bannerPath) }, { upload: sock.waUploadToServer })
+        const media = await getBannerMedia(number, sock)
         headerObj = { title: `⚡ ${curSettings.botName} SETTINGS`, hasMediaAttachment: true, imageMessage: media.imageMessage }
       } catch {}
     }
@@ -165,6 +166,7 @@ export async function handleConfigSelection({ sock, m, jid, selId, curSettings, 
   if (key === 'setimg' && val === 'clear') {
     const bp = path.join('./sessions', number, 'banner.jpg')
     try { fs.unlinkSync(bp) } catch {}
+    clearBannerCache(number)
     return sock.sendMessage(jid, { text: `⚡ *CONFIG • UPDATED* ⚡\n\n🔑 *KEY:* BOT_IMAGE\n🏷️ *Value:* removed` }, { quoted: m })
   }
 

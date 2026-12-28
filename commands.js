@@ -99,8 +99,8 @@ export async function handleCommand(ctx) {
   // --- SYSTEM ---
   if (cmd === 'ping') {
     const t0 = Date.now()
-    const sent = await reply('⚡ Checking...')
-    return sock.sendMessage(jid, { text: `⚡ *${curSettings.botName}* Online!\n🚀 Speed: *${Date.now() - t0} ms*`, edit: sent.key })
+    await sock.presenceSubscribe(jid).catch(() => {})
+    return reply(`⚡ *${curSettings.botName}* Turbo Online!\n🚀 Ping: *${Math.max(1, Date.now() - t0)} ms*`)
   }
   if (cmd === 'alive') {
     const ram = (process.memoryUsage().rss / 1024 / 1024).toFixed(1)
@@ -328,6 +328,7 @@ export async function handleCommand(ctx) {
     const base = `yt_${Date.now()}`
     const outTpl = path.join(TMP_DIR, `${base}.%(ext)s`)
     try {
+      const tStart = Date.now()
       const ytIdMatch = fullArg.match(/(?:v=|youtu\.be\/|shorts\/)([A-Za-z0-9_-]{11})/)
       let info = null
       if (ytIdMatch) {
@@ -342,23 +343,34 @@ export async function handleCommand(ctx) {
         if (!v) return reply('❌ Song/Video eka hambune naha.')
         if (v.seconds > (isVid ? 600 : 900)) return reply(`❌ Godak digai (${v.timestamp}).`)
         info = {
-          url: v.url,
-          title: v.title,
-          dur: v.timestamp || '-',
+          url: v.url, title: v.title, dur: v.timestamp || '-',
           channel: v.author?.name || 'YouTube',
           views: v.views ? Number(v.views).toLocaleString() : '-',
-          thumb: v.thumbnail || v.image,
-          sec: v.seconds || 0
+          thumb: v.thumbnail || v.image, sec: v.seconds || 0
         }
       }
 
-      const dlArgs = isVid
-        ? ['--no-playlist', '--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-f', 'best[height<=480][ext=mp4]/bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]', '--merge-output-format', 'mp4', '-o', outTpl, info.url]
-        : isDoc
-          ? ['--no-playlist', '--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-x', '--audio-format', 'mp3', '--audio-quality', '128K', '-o', outTpl, info.url]
-          : ['--no-playlist', '--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-f', 'bestaudio[ext=m4a]/bestaudio[abr<=128]/bestaudio', '-o', outTpl, info.url]
-
-      const dlPromise = execFileAsync('yt-dlp', dlArgs, { timeout: 150000 })
+      const fastDl = async () => {
+        const fmt = isVid
+          ? 'best[height<=480][ext=mp4]/18/best[ext=mp4]'
+          : '139/bestaudio[ext=m4a][abr<=96]/bestaudio[ext=m4a]/bestaudio'
+        if (!isDoc) {
+          try {
+            return await execFileAsync('yt-dlp', [
+              '--no-playlist', '--force-ipv4', '--no-warnings', '--no-check-certificates',
+              '--concurrent-fragments', '4',
+              '--extractor-args', 'youtube:player_client=android_vr,ios',
+              '-f', fmt, '-o', outTpl, info.url
+            ], { timeout: 15000 })
+          } catch {}
+        }
+        const fbArgs = isVid
+          ? ['--no-playlist', '--force-ipv4', '--concurrent-fragments', '4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-f', 'best[height<=480][ext=mp4]/bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]', '--merge-output-format', 'mp4', '-o', outTpl, info.url]
+          : isDoc
+            ? ['--no-playlist', '--force-ipv4', '--concurrent-fragments', '4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-x', '--audio-format', 'mp3', '--audio-quality', '128K', '-o', outTpl, info.url]
+            : ['--no-playlist', '--force-ipv4', '--concurrent-fragments', '4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-f', fmt, '-o', outTpl, info.url]
+        return await execFileAsync('yt-dlp', fbArgs, { timeout: 120000 })
+      }
 
       const card =
         `${isVid ? '🎬' : '🎵'} *${info.title}*\n\n` +
@@ -367,17 +379,14 @@ export async function handleCommand(ctx) {
         `│ 📺 *Channel:* ${info.channel}\n` +
         `│ 👁️ *Views:* ${info.views}\n` +
         `╰──────────────────\n\n` +
-        `⏳ _Sending ${isVid ? 'Video' : 'Audio'} automatically..._\n` +
-        `> ⚡ *${curSettings.botName} MUSIC*`
+        `⚡ _Fast downloading..._\n` +
+        `> ⚡ *${curSettings.botName} TURBO MUSIC*`
 
-      if (info.thumb) {
-        try { await sock.sendMessage(jid, { image: { url: info.thumb }, caption: card }, { quoted: m }) }
-        catch { await reply(card) }
-      } else {
-        await reply(card)
-      }
+      const sendCard = info.thumb
+        ? sock.sendMessage(jid, { image: { url: info.thumb }, caption: card }, { quoted: m }).catch(() => reply(card))
+        : reply(card)
 
-      await dlPromise
+      await Promise.all([sendCard, fastDl()])
 
       const foundName = fs.readdirSync(TMP_DIR).find(f => f.startsWith(base))
       if (!foundName) throw new Error('Download failed.')
@@ -385,18 +394,20 @@ export async function handleCommand(ctx) {
 
       if (!isVid && !isDoc && !foundName.endsWith('.m4a') && !foundName.endsWith('.mp3')) {
         const mp3Fallback = path.join(TMP_DIR, `${base}.mp3`)
-        await execFileAsync('ffmpeg', ['-y', '-i', finalPath, '-vn', '-b:a', '128k', mp3Fallback], { timeout: 60000 })
+        await execFileAsync('ffmpeg', ['-y', '-threads', '4', '-i', finalPath, '-vn', '-q:a', '5', mp3Fallback], { timeout: 45000 })
         finalPath = mp3Fallback
       }
 
       if (fs.statSync(finalPath).size > 55 * 1024 * 1024) throw new Error('File > 55MB.')
       const buf = fs.readFileSync(finalPath)
       const safeName = info.title.replace(/[\\/:*?"<>|]/g, '').slice(0, 45) || 'CrashDelta_Music'
+      const secTaken = ((Date.now() - tStart) / 1000).toFixed(1)
+      console.log(`🎵 [${cmd}] Done in ${secTaken}s`)
 
       sock.sendMessage(jid, { react: { text: '✅', key: m.key } }).catch(() => {})
 
       if (isVid) {
-        return await sock.sendMessage(jid, { video: buf, caption: `🎬 *${info.title}*` }, { quoted: m })
+        return await sock.sendMessage(jid, { video: buf, caption: `🎬 *${info.title}* _(${secTaken}s)_` }, { quoted: m })
       }
       if (isDoc) {
         return await sock.sendMessage(jid, { document: buf, mimetype: 'audio/mpeg', fileName: `${safeName}.mp3` }, { quoted: m })

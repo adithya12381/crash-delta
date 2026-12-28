@@ -1,3 +1,5 @@
+import { initMongo, loadAllMongoSettings, saveMongoSettings, getRegisteredMongoNumbers, clearMongoAuth, useMongoAuthState } from './mongo_auth.js'
+import { clearBannerCache } from './banner_cache.js'
 import express from 'express'
 import fs from 'fs'
 import path from 'path'
@@ -25,6 +27,7 @@ app.get(['/crash_delta', '/crash-delta'], (req, res) => res.sendFile(path.resolv
 app.use(express.static('public'))
 
 const PORT = process.env.PORT || 3000
+const MONGO_URI = process.env.MONGO_URI || process.env.MONGODB_URI || process.env.DATABASE_URL || ''
 const SESSIONS_DIR = './sessions'
 const TMP_DIR = './tmp'
 const logger = P({ level: 'silent' })
@@ -33,8 +36,17 @@ fs.mkdirSync(SESSIONS_DIR, { recursive: true })
 fs.mkdirSync(TMP_DIR, { recursive: true })
 
 const activeBots = new Map()
+let mongoSettingsMap = new Map()
 const aiCooldown = new Map()
 const statusReplyCd = new Map()
+const groupCache = new Map()
+const retryMap = new Map()
+const retryCache = {
+  get: (k) => retryMap.get(k),
+  set: (k, v) => { retryMap.set(k, v); if (retryMap.size > 500) retryMap.delete(retryMap.keys().next().value) },
+  del: (k) => retryMap.delete(k),
+  flushAll: () => retryMap.clear()
+}
 const activityLogs = []
 
 function addLog(text) {
@@ -72,6 +84,7 @@ const cleanNum = (raw) => String(raw || '').replace(/[^0-9]/g, '')
 const sessionPath = (num) => path.join(SESSIONS_DIR, num)
 
 function loadUserSettings(num) {
+  if (mongoSettingsMap.has(num)) return mongoSettingsMap.get(num)
   const file = path.join(sessionPath(num), 'settings.json')
   try {
     if (fs.existsSync(file)) return { ...defaultSettings, ...JSON.parse(fs.readFileSync(file, 'utf8')) }
@@ -82,20 +95,21 @@ function loadUserSettings(num) {
 }
 
 function saveUserSettings(num, s) {
+  if (MONGO_URI) { mongoSettingsMap.set(num, s); saveMongoSettings(num, s) }
   fs.mkdirSync(sessionPath(num), { recursive: true })
   fs.writeFileSync(path.join(sessionPath(num), 'settings.json'), JSON.stringify(s, null, 2))
 }
 
 async function startSession(number, requestPair = false) {
   if (activeBots.has(number)) {
-    try { await activeBots.get(number).sock.disconnect() } catch {}
+    try { await activeBots.get(number).sock.end() } catch {}
     activeBots.delete(number)
   }
 
   const dir = sessionPath(number)
   fs.mkdirSync(dir, { recursive: true })
   const settings = loadUserSettings(number)
-  const { state, saveCreds } = await useMultiFileAuthState(dir)
+  const { state, saveCreds } = MONGO_URI ? await useMongoAuthState(number) : await useMultiFileAuthState(dir)
 
   const sock = makeWASocket({
     auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger) },
@@ -103,8 +117,24 @@ async function startSession(number, requestPair = false) {
     browser: Browsers.ubuntu('Chrome'),
     markOnlineOnConnect: false,
     keepAliveIntervalMs: 15000,
+    syncFullHistory: false,
+    shouldSyncHistoryMessage: () => false,
+    generateHighQualityLinkPreview: false,
+    msgRetryCounterCache: retryCache,
+    cachedGroupMetadata: async (gjid) => {
+      const c = groupCache.get(gjid)
+      return (c && Date.now() - c.t < 300000) ? c.data : undefined
+    },
     autoConnect: false
   })
+  const origGM = sock.groupMetadata.bind(sock)
+  sock.groupMetadata = async (gjid) => {
+    const c = groupCache.get(gjid)
+    if (c && Date.now() - c.t < 300000) return c.data
+    const data = await origGM(gjid)
+    groupCache.set(gjid, { t: Date.now(), data })
+    return data
+  }
 
   const botState = { number, sock, status: 'connecting', settings, msgCache: new Map(), menuMsgs: new Map(), lastMenuChat: new Map(), pendingInput: new Map(), pendingChatInput: new Map(), startTime: Date.now() }
   activeBots.set(number, botState)
@@ -115,7 +145,7 @@ async function startSession(number, requestPair = false) {
     const timeout = requestPair ? setTimeout(() => {
       if (!settled) {
         settled = true
-        try { sock.disconnect() } catch {}
+        try { sock.end() } catch {}
         activeBots.delete(number)
         reject(new Error('Pair code timeout. Nawatha try karanna.'))
       }
@@ -145,7 +175,9 @@ async function startSession(number, requestPair = false) {
         addLog(`⚠️ [${number}] Closed (${sc})`)
         if (sc === DisconnectReason.loggedOut || sc === DisconnectReason.forbidden) {
           activeBots.delete(number)
-          try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
+          if (MONGO_URI) clearMongoAuth(number).catch(() => {})
+          for (const f of ['creds.json']) try { fs.unlinkSync(path.join(dir, f)) } catch {}
+          try { for (const f of fs.readdirSync(dir)) if (f.endsWith('.json') && !['settings.json','data.json','games.json'].includes(f)) fs.unlinkSync(path.join(dir, f)) } catch {}
           if (!settled) { settled = true; if (timeout) clearTimeout(timeout); reject(new Error('Logged out.')) }
         }
       }
@@ -165,6 +197,7 @@ async function startSession(number, requestPair = false) {
     })
 
     sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
+      groupCache.delete(id)
       try {
         if (action !== 'add' || !botState.settings.welcome) return
         const meta = await sock.groupMetadata(id)
@@ -179,14 +212,14 @@ async function startSession(number, requestPair = false) {
       if (type !== 'notify') return
       const curSettings = botState.settings
 
-      for (const m of messages) {
+      await Promise.allSettled(messages.map(async (m) => {
         try {
           const jid = m.key.remoteJid
-          if (!jid) continue
+          if (!jid) return
 
           if (jid === 'status@broadcast') {
-            if (m.key.fromMe || !m.key.participant || m.message?.protocolMessage) continue
-            if (curSettings.autoViewStatus) await sock.readMessages([m.key])
+            if (m.key.fromMe || !m.key.participant || m.message?.protocolMessage) return
+            if (curSettings.autoViewStatus) sock.readMessages([m.key]).catch(() => {})
             if (curSettings.autoReactStatus) {
               const em = ['❤️', '🔥', '⚡', '😍', '✨'][Math.floor(Math.random() * 5)]
               await sock.sendMessage('status@broadcast', { react: { text: em, key: m.key } }, { statusJidList: [m.key.participant] })
@@ -198,11 +231,11 @@ async function startSession(number, requestPair = false) {
                 await sock.sendMessage(m.key.participant, { text: curSettings.statusReplyMsg }, { quoted: m }).catch(() => {})
               }
             }
-            continue
+            return
           }
 
           const content = normalizeMessageContent(m.message)
-          if (!content) continue
+          if (!content) return
 
           const protoMsg = m.message?.editedMessage?.message?.protocolMessage || content.protocolMessage
           if (protoMsg?.type === 0) {
@@ -217,7 +250,7 @@ async function startSession(number, requestPair = false) {
                 botState.msgCache.delete(protoMsg.key?.id)
               }
             }
-            continue
+            return
           }
 
           if (protoMsg?.type === 14) {
@@ -233,7 +266,7 @@ async function startSession(number, requestPair = false) {
                 cached.text = newTxt
               }
             }
-            continue
+            return
           }
 
           // Handle Configure button selection
@@ -244,7 +277,7 @@ async function startSession(number, requestPair = false) {
           }
           if (selId.startsWith('cfg:') && Boolean(m.key.fromMe)) {
             await handleConfigSelection({ sock, m, jid, selId, curSettings, saveUserSettings, number, botState })
-            continue
+            return
           }
           if (selId.startsWith('menu:')) {
             const pickId = selId.split(':')[1]
@@ -255,7 +288,7 @@ async function startSession(number, requestPair = false) {
                 curSettings, saveUserSettings, number, botState, activeBots, TMP_DIR, logger, startSession, PORT
               })
             }
-            continue
+            return
           }
 
           // Pending Rename / SetImg reply handler
@@ -269,7 +302,7 @@ async function startSession(number, requestPair = false) {
               if (qIdPending) botState.pendingInput.delete(qIdPending)
               botState.pendingChatInput.delete(jid)
             }
-            continue
+            return
           }
 
 
@@ -292,7 +325,7 @@ async function startSession(number, requestPair = false) {
               if (!meta.participants.find(p => p.id === sender)?.admin) {
                 await sock.sendMessage(jid, { delete: m.key })
                 await sock.sendMessage(jid, { text: `🛡️ *Anti-Link:* @${sender.split('@')[0]}, links danna epa!`, mentions: [sender] })
-                continue
+                return
               }
             } catch {}
           }
@@ -300,14 +333,14 @@ async function startSession(number, requestPair = false) {
           const isSelfChat = sock.user?.id && jid === jidNormalizedUser(sock.user.id)
           if (body && !body.startsWith(prefix)) {
             const voiced = await checkAutoVoice({ sock, m, jid, body, isGroup, isOwner, isSelfChat, curSettings, number })
-            if (voiced) continue
+            if (voiced) return
           }
 
           if (!isGroup && !isOwner && curSettings.autoReply && !body.startsWith(prefix)) {
             const low = body.toLowerCase()
-            if (['hi', 'hello', 'hey'].includes(low)) { await sock.sendMessage(jid, { text: `👋 Hi! *${curSettings.botName}* online. (${prefix}menu)` }, { quoted: m }); continue }
-            if (low === 'gm') { await sock.sendMessage(jid, { text: '☀️ Good Morning!' }, { quoted: m }); continue }
-            if (low === 'gn') { await sock.sendMessage(jid, { text: '🌙 Good Night!' }, { quoted: m }); continue }
+            if (['hi', 'hello', 'hey'].includes(low)) { await sock.sendMessage(jid, { text: `👋 Hi! *${curSettings.botName}* online. (${prefix}menu)` }, { quoted: m }); return }
+            if (low === 'gm') { await sock.sendMessage(jid, { text: '☀️ Good Morning!' }, { quoted: m }); return }
+            if (low === 'gn') { await sock.sendMessage(jid, { text: '🌙 Good Night!' }, { quoted: m }); return }
           }
 
                     if (/^(?:1[0-5]|[0-9])$/.test(body)) {
@@ -321,7 +354,7 @@ async function startSession(number, requestPair = false) {
                 isOwner, isGroup, curSettings, saveUserSettings,
                 number, botState, activeBots, TMP_DIR, logger, startSession, PORT
               })
-              continue
+              return
             }
           }
 
@@ -330,7 +363,7 @@ async function startSession(number, requestPair = false) {
             const customHit = (curSettings.customReplies || []).find(r => r.trigger && low.includes(r.trigger.toLowerCase()))
             if (customHit) {
               await sock.sendMessage(jid, { text: customHit.reply }, { quoted: m })
-              continue
+              return
             }
             if (curSettings.aiChat && (curSettings.geminiKey || process.env.GEMINI_API_KEY)) {
               const lastAi = aiCooldown.get(jid) || 0
@@ -339,19 +372,19 @@ async function startSession(number, requestPair = false) {
                 try {
                   const ans = await askGemini(curSettings.geminiKey || process.env.GEMINI_API_KEY, body)
                   await sock.sendMessage(jid, { text: ans }, { quoted: m })
-                  continue
+                  return
                 } catch {}
               }
             }
           }
 
-          if (!body.startsWith(prefix)) continue
+          if (!body.startsWith(prefix)) return
           const args = body.slice(prefix.length).trim().split(/\s+/)
           const cmd = args.shift().toLowerCase()
           const fullArg = args.join(' ').trim()
-          if (curSettings.mode === 'private' && !isOwner) continue
-          if (curSettings.mode === 'inbox' && isGroup && !isOwner) continue
-          if (curSettings.mode === 'groups' && !isGroup && !isOwner) continue
+          if (curSettings.mode === 'private' && !isOwner) return
+          if (curSettings.mode === 'inbox' && isGroup && !isOwner) return
+          if (curSettings.mode === 'groups' && !isGroup && !isOwner) return
           if (curSettings.cmdReact) sock.sendMessage(jid, { react: { text: curSettings.cmdReactEmoji || '⚡', key: m.key } }).catch(() => {})
           if (curSettings.presence === 'typing') sock.sendPresenceUpdate('composing', jid).catch(() => {})
           if (curSettings.presence === 'recording') sock.sendPresenceUpdate('recording', jid).catch(() => {})
@@ -365,7 +398,7 @@ async function startSession(number, requestPair = false) {
         } catch (err) {
           console.error(`[${number}]`, err.message)
         }
-      }
+      }))
     })
 
     sock.connect().catch((err) => { if (!settled) { settled = true; if (timeout) clearTimeout(timeout); reject(err) } })
@@ -396,12 +429,26 @@ app.get('/api/logs', (req, res) => res.json({ logs: activityLogs }))
 app.post('/api/pair', async (req, res) => {
   const number = cleanNum(req.body?.number)
   if (number.length < 10 || number.length > 15) return res.json({ ok: false, error: 'Hari WhatsApp number ekak denna.' })
-  if (activeBots.get(number)?.status === 'open') return res.json({ ok: false, error: 'Danatamath online!' })
-  const cf = path.join(sessionPath(number), 'creds.json')
-  if (fs.existsSync(cf)) {
-    try { if (!JSON.parse(fs.readFileSync(cf, 'utf8')).registered) fs.rmSync(sessionPath(number), { recursive: true, force: true }) }
-    catch { fs.rmSync(sessionPath(number), { recursive: true, force: true }) }
+
+  const old = activeBots.get(number)
+  if (old) {
+    try { old.sock.ev.removeAllListeners(); old.sock.end() } catch {}
+    activeBots.delete(number)
   }
+
+  // Clear old auth keys so fresh Pair Code ALWAYS works, keeping settings & banner safe!
+  if (MONGO_URI) await clearMongoAuth(number).catch(() => {})
+  const dir = sessionPath(number)
+  if (fs.existsSync(dir)) {
+    try {
+      for (const f of fs.readdirSync(dir)) {
+        if (f.endsWith('.json') && !['settings.json', 'data.json', 'games.json'].includes(f)) {
+          fs.unlinkSync(path.join(dir, f))
+        }
+      }
+    } catch {}
+  }
+
   try { res.json({ ok: true, number, code: await startSession(number, true) }) }
   catch (e) { res.json({ ok: false, error: e.message }) }
 })
@@ -479,6 +526,7 @@ app.post('/api/banner/:number', (req, res) => {
   const b64 = raw.replace(/^data:image\/\w+;base64,/, '')
   if (!b64) return res.json({ ok: false, error: 'Image eka danna.' })
   fs.writeFileSync(path.join(sessionPath(num), 'banner.jpg'), Buffer.from(b64, 'base64'))
+  clearBannerCache(num)
   addLog(`🖼️ [${num}] Banner uploaded via Web`)
   res.json({ ok: true })
 })
@@ -531,8 +579,9 @@ app.post('/api/logout/:number', async (req, res) => {
   const num = cleanNum(req.params.number)
   if (!checkPin(req, num)) return res.json({ ok: false, locked: true, error: 'Wrong Admin PIN 🔐' })
   const b = activeBots.get(num)
-  if (b) { try { await b.sock.logout() } catch {} try { await b.sock.disconnect() } catch {} activeBots.delete(num) }
-  fs.rmSync(sessionPath(num), { recursive: true, force: true })
+  if (b) { try { await b.sock.logout() } catch {} try { await b.sock.end() } catch {} activeBots.delete(num) }
+  if (MONGO_URI) await clearMongoAuth(num).catch(() => {})
+  try { for (const f of fs.readdirSync(sessionPath(num))) if (f.endsWith('.json') && !['settings.json','data.json','games.json'].includes(f)) fs.unlinkSync(path.join(sessionPath(num), f)) } catch {}
   res.json({ ok: true })
 })
 
@@ -546,10 +595,17 @@ setInterval(() => {
   } catch {}
 }, 600000)
 
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
+  if (MONGO_URI) {
+    await initMongo(MONGO_URI)
+    mongoSettingsMap = await loadAllMongoSettings(defaultSettings)
+    const nums = await getRegisteredMongoNumbers()
+    for (const num of nums) startSession(num, false).catch(() => {})
+  } else {
+    for (const num of fs.readdirSync(SESSIONS_DIR)) {
+      if (fs.existsSync(path.join(SESSIONS_DIR, num, 'creds.json'))) startSession(num, false).catch(() => {})
+    }
+  }
   addLog(`🌐 CRASH DELTA Pair Site running on port ${PORT}`)
   console.log(`\n🌐 CRASH DELTA Pair Site: http://localhost:${PORT}/crash_delta`)
-  for (const num of fs.readdirSync(SESSIONS_DIR)) {
-    if (fs.existsSync(path.join(SESSIONS_DIR, num, 'creds.json'))) startSession(num, false).catch(() => {})
-  }
 })
