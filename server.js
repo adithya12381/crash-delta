@@ -7,22 +7,30 @@ import makeWASocket, {
   useMultiFileAuthState,
   makeCacheableSignalKeyStore,
   normalizeMessageContent,
-  downloadMediaMessage,
   jidNormalizedUser,
   Browsers
 } from 'baileys'
+import { handleCommand } from './commands.js'
+import { askGemini } from './pro_tools.js'
+import { handleConfigSelection } from './config_panel.js'
+import { handlePendingConfigInput, checkAutoVoice } from './voice_manager.js'
 
 const app = express()
 app.use(express.json())
+app.get('/', (req, res) => res.redirect('/crash_delta'))
+app.get(['/crash_delta', '/crash-delta'], (req, res) => res.sendFile(path.resolve('public/index.html')))
 app.use(express.static('public'))
 
 const PORT = process.env.PORT || 3000
 const SESSIONS_DIR = './sessions'
+const TMP_DIR = './tmp'
 const logger = P({ level: 'silent' })
 
 fs.mkdirSync(SESSIONS_DIR, { recursive: true })
+fs.mkdirSync(TMP_DIR, { recursive: true })
 
 const activeBots = new Map()
+const aiCooldown = new Map()
 const activityLogs = []
 
 function addLog(text) {
@@ -38,72 +46,40 @@ const defaultSettings = {
   autoViewStatus: true,
   autoReactStatus: false,
   antiDelete: true,
-  geminiKey: ''
+  antiEdit: true,
+  autoReply: false,
+  welcome: false,
+  antiLink: false,
+  geminiKey: '',
+  aiChat: false,
+  customReplies: [],
+  cmdReact: true,
+  presence: 'normal',
+  antiCall: 'off',
+  autoVoice: 'off'
 }
 
-function cleanNum(raw) {
-  return String(raw || '').replace(/[^0-9]/g, '')
-}
+const cleanNum = (raw) => String(raw || '').replace(/[^0-9]/g, '')
+const sessionPath = (num) => path.join(SESSIONS_DIR, num)
 
-function sessionPath(number) {
-  return path.join(SESSIONS_DIR, number)
-}
-
-function loadUserSettings(number) {
-  const file = path.join(sessionPath(number), 'settings.json')
+function loadUserSettings(num) {
+  const file = path.join(sessionPath(num), 'settings.json')
   try {
-    if (fs.existsSync(file)) {
-      return { ...defaultSettings, ...JSON.parse(fs.readFileSync(file, 'utf8')) }
-    }
+    if (fs.existsSync(file)) return { ...defaultSettings, ...JSON.parse(fs.readFileSync(file, 'utf8')) }
   } catch {}
-  fs.mkdirSync(sessionPath(number), { recursive: true })
+  fs.mkdirSync(sessionPath(num), { recursive: true })
   fs.writeFileSync(file, JSON.stringify(defaultSettings, null, 2))
   return { ...defaultSettings }
 }
 
-function saveUserSettings(number, settings) {
-  fs.mkdirSync(sessionPath(number), { recursive: true })
-  fs.writeFileSync(path.join(sessionPath(number), 'settings.json'), JSON.stringify(settings, null, 2))
-}
-
-function formatUptime(ms) {
-  const sec = Math.floor(ms / 1000)
-  const d = Math.floor(sec / 86400)
-  const h = Math.floor((sec % 86400) / 3600)
-  const m = Math.floor((sec % 3600) / 60)
-  const s = sec % 60
-  return `${d > 0 ? d + 'd ' : ''}${h}h ${m}m ${s}s`
-}
-
-async function askGemini(apiKey, prompt) {
-  const models = ['gemini-3.6-flash', 'gemini-3.5-flash']
-  for (const model of models) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }]
-        })
-      }
-    )
-    if (res.status === 404) continue
-    const data = await res.json()
-    if (!res.ok) throw new Error(data?.error?.message || 'Gemini API error')
-    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text
-    if (reply) return reply
-  }
-  throw new Error('AI reply ekak ganna bari una.')
+function saveUserSettings(num, s) {
+  fs.mkdirSync(sessionPath(num), { recursive: true })
+  fs.writeFileSync(path.join(sessionPath(num), 'settings.json'), JSON.stringify(s, null, 2))
 }
 
 async function startSession(number, requestPair = false) {
   if (activeBots.has(number)) {
-    const old = activeBots.get(number)
-    try { await old.sock.disconnect() } catch {}
+    try { await activeBots.get(number).sock.disconnect() } catch {}
     activeBots.delete(number)
   }
 
@@ -113,42 +89,28 @@ async function startSession(number, requestPair = false) {
   const { state, saveCreds } = await useMultiFileAuthState(dir)
 
   const sock = makeWASocket({
-    auth: {
-      creds: state.creds,
-      keys: makeCacheableSignalKeyStore(state.keys, logger)
-    },
+    auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger) },
     logger,
     browser: Browsers.ubuntu('Chrome'),
     markOnlineOnConnect: false,
+    keepAliveIntervalMs: 15000,
     autoConnect: false
   })
 
-  const botState = {
-    number,
-    sock,
-    status: 'connecting',
-    settings,
-    msgCache: new Map(),
-    startTime: Date.now()
-  }
+  const botState = { number, sock, status: 'connecting', settings, msgCache: new Map(), menuMsgs: new Map(), lastMenuChat: new Map(), pendingInput: new Map(), pendingChatInput: new Map(), startTime: Date.now() }
   activeBots.set(number, botState)
-
   sock.ev.on('creds.update', saveCreds)
 
-  return new Promise(async (resolve, reject) => {
-    let settled = false
-    let requested = false
-
-    const timeout = requestPair
-      ? setTimeout(() => {
-          if (!settled) {
-            settled = true
-            try { sock.disconnect() } catch {}
-            activeBots.delete(number)
-            reject(new Error('Pair code ganna wela giya (Timeout). Nawatha try karanna.'))
-          }
-        }, 25000)
-      : null
+  return new Promise((resolve, reject) => {
+    let settled = false, requested = false
+    const timeout = requestPair ? setTimeout(() => {
+      if (!settled) {
+        settled = true
+        try { sock.disconnect() } catch {}
+        activeBots.delete(number)
+        reject(new Error('Pair code timeout. Nawatha try karanna.'))
+      }
+    }, 25000) : null
 
     sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
       if (requestPair && qr && !state.creds.registered && !requested) {
@@ -156,49 +118,52 @@ async function startSession(number, requestPair = false) {
         try {
           const code = await sock.requestPairingCode(number)
           addLog(`🔑 [${number}] Pair code generated`)
-          if (!settled) {
-            settled = true
-            clearTimeout(timeout)
-            resolve(code)
-          }
+          if (!settled) { settled = true; clearTimeout(timeout); resolve(code) }
         } catch (err) {
           requested = false
-          if (!settled) {
-            settled = true
-            clearTimeout(timeout)
-            try { sock.disconnect() } catch {}
-            activeBots.delete(number)
-            reject(new Error(err.message || 'Pair code ganna bari una.'))
-          }
+          if (!settled) { settled = true; clearTimeout(timeout); activeBots.delete(number); reject(err) }
         }
       }
-
       if (connection === 'open') {
+        if (botState.settings.presence === 'online') sock.sendPresenceUpdate('available').catch(() => {})
         botState.status = 'open'
-        addLog(`✅ [${number}] Bot Online (${botState.settings.botName})`)
+        addLog(`✅ [${number}] Online (${botState.settings.botName})`)
         console.log(`✅ [${number}] Online!`)
-        if (!settled) {
-          settled = true
-          if (timeout) clearTimeout(timeout)
-          resolve(null)
-        }
+        if (!settled) { settled = true; if (timeout) clearTimeout(timeout); resolve(null) }
       } else if (connection === 'close') {
-        const statusCode = lastDisconnect?.error?.output?.statusCode
+        const sc = lastDisconnect?.error?.output?.statusCode
         botState.status = 'closed'
-        addLog(`⚠️ [${number}] Closed (${statusCode})`)
-        if (
-          statusCode === DisconnectReason.loggedOut ||
-          statusCode === DisconnectReason.forbidden
-        ) {
+        addLog(`⚠️ [${number}] Closed (${sc})`)
+        if (sc === DisconnectReason.loggedOut || sc === DisconnectReason.forbidden) {
           activeBots.delete(number)
           try { fs.rmSync(dir, { recursive: true, force: true }) } catch {}
-          if (!settled) {
-            settled = true
-            if (timeout) clearTimeout(timeout)
-            reject(new Error('Account logged out ho forbidden una.'))
-          }
+          if (!settled) { settled = true; if (timeout) clearTimeout(timeout); reject(new Error('Logged out.')) }
         }
       }
+    })
+
+        sock.ev.on('call', async (calls) => {
+      for (const call of calls) {
+        if (call.status !== 'offer' || !botState.settings.antiCall || botState.settings.antiCall === 'off') continue
+        try {
+          await sock.rejectCall(call.id, call.from)
+          if (botState.settings.antiCall === 'busy') {
+            await sock.sendMessage(call.from, { text: '📵 Calls are automatically rejected. Please send a text message!' })
+          }
+          addLog(`📵 [${number}] Rejected call from +${call.from.split('@')[0]}`)
+        } catch {}
+      }
+    })
+
+    sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
+      try {
+        if (action !== 'add' || !botState.settings.welcome) return
+        const meta = await sock.groupMetadata(id)
+        for (const p of participants) {
+          const pJid = typeof p === 'string' ? p : p?.id
+          if (pJid) await sock.sendMessage(id, { text: `👋 Welcome to *${meta.subject}*, @${pJid.split('@')[0]}! 🎉`, mentions: [pJid] })
+        }
+      } catch {}
     })
 
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
@@ -214,13 +179,8 @@ async function startSession(number, requestPair = false) {
             if (m.key.fromMe || !m.key.participant || m.message?.protocolMessage) continue
             if (curSettings.autoViewStatus) await sock.readMessages([m.key])
             if (curSettings.autoReactStatus) {
-              const emojis = ['❤️', '🔥', '⚡', '😍', '✨']
-              const emoji = emojis[Math.floor(Math.random() * emojis.length)]
-              await sock.sendMessage(
-                'status@broadcast',
-                { react: { text: emoji, key: m.key } },
-                { statusJidList: [m.key.participant] }
-              )
+              const em = ['❤️', '🔥', '⚡', '😍', '✨'][Math.floor(Math.random() * 5)]
+              await sock.sendMessage('status@broadcast', { react: { text: em, key: m.key } }, { statusJidList: [m.key.participant] })
             }
             continue
           }
@@ -228,337 +188,260 @@ async function startSession(number, requestPair = false) {
           const content = normalizeMessageContent(m.message)
           if (!content) continue
 
-          if (content.protocolMessage?.type === 0) {
-            if (curSettings.antiDelete && !m.key.fromMe && sock.user?.id) {
-              const delId = content.protocolMessage.key?.id
-              const cached = botState.msgCache.get(delId)
+          const protoMsg = m.message?.editedMessage?.message?.protocolMessage || content.protocolMessage
+          if (protoMsg?.type === 0) {
+            if (curSettings.antiDelete && curSettings.antiDelete !== 'off' && !m.key.fromMe && sock.user?.id) {
+              const cached = botState.msgCache.get(protoMsg.key?.id)
               if (cached) {
                 const ownerJid = jidNormalizedUser(sock.user.id)
-                const senderNum = (cached.sender || '').split('@')[0]
-                const alertText =
-                  `🗑️ *ANTI-DELETE (${curSettings.botName})*\n\n` +
-                  `👤 *Sender:* +${senderNum} (${cached.pushName})\n` +
-                  `💬 *Chat:* ${cached.jid.endsWith('@g.us') ? 'Group' : 'Private'}\n` +
-                  `📝 *Message:*\n${cached.text}`
-                await sock.sendMessage(ownerJid, { text: alertText })
-                addLog(`🗑️ [${number}] Anti-Delete caught msg from +${senderNum}`)
-                botState.msgCache.delete(delId)
+                const delTxt = `🗑️ *ANTI-DELETE (${curSettings.botName})*\n👤 +${(cached.sender || '').split('@')[0]} (${cached.pushName})\n📝 ${cached.text}`
+                const scope = curSettings.antiDelete === true ? 'you' : curSettings.antiDelete
+                if (scope === 'you' || scope === 'both') await sock.sendMessage(ownerJid, { text: delTxt })
+                if ((scope === 'same' || scope === 'both') && cached.jid !== ownerJid) await sock.sendMessage(cached.jid, { text: delTxt })
+                botState.msgCache.delete(protoMsg.key?.id)
               }
             }
             continue
           }
 
-          const text =
-            content.conversation ||
-            content.extendedTextMessage?.text ||
-            content.imageMessage?.caption ||
-            content.videoMessage?.caption ||
-            ''
+          if (protoMsg?.type === 14) {
+            if (curSettings.antiEdit && !m.key.fromMe && sock.user?.id) {
+              const cached = botState.msgCache.get(protoMsg.key?.id)
+              const nc = normalizeMessageContent(protoMsg.editedMessage)
+              const newTxt = nc?.conversation || nc?.extendedTextMessage?.text || nc?.imageMessage?.caption || ''
+              if (cached && newTxt) {
+                const ownerJid = jidNormalizedUser(sock.user.id)
+                await sock.sendMessage(ownerJid, {
+                  text: `✏️ *ANTI-EDIT (${curSettings.botName})*\n👤 +${(cached.sender || '').split('@')[0]}\n📌 *Before:* ${cached.text}\n✏️ *After:* ${newTxt}`
+                })
+                cached.text = newTxt
+              }
+            }
+            continue
+          }
 
+          // Handle Configure button selection
+          const nfParams = content.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson
+          let selId = content.listResponseMessage?.singleSelectReply?.selectedRowId || ''
+          if (!selId && nfParams) {
+            try { selId = JSON.parse(nfParams).id || '' } catch {}
+          }
+          if (selId.startsWith('cfg:') && Boolean(m.key.fromMe)) {
+            await handleConfigSelection({ sock, m, jid, selId, curSettings, saveUserSettings, number, botState })
+            continue
+          }
+
+          // Pending Rename / SetImg reply handler
+          const qIdPending = content.extendedTextMessage?.contextInfo?.stanzaId || content.imageMessage?.contextInfo?.stanzaId
+          const chatPend = botState.pendingChatInput.get(jid)
+          const waitImg = chatPend && (Date.now() - chatPend.time < 90000) && chatPend.type === 'setimg' && content.imageMessage
+          if (Boolean(m.key.fromMe) && ((qIdPending && botState.pendingInput.has(qIdPending)) || waitImg)) {
+            const pType = (qIdPending && botState.pendingInput.get(qIdPending)) || 'setimg'
+            const done = await handlePendingConfigInput({ sock, m, jid, content, type: pType, curSettings, saveUserSettings, number, logger })
+            if (done) {
+              if (qIdPending) botState.pendingInput.delete(qIdPending)
+              botState.pendingChatInput.delete(jid)
+            }
+            continue
+          }
+
+
+
+          const text = content.conversation || content.extendedTextMessage?.text || content.imageMessage?.caption || content.videoMessage?.caption || ''
           if (text && m.key.id && !m.key.fromMe) {
-            botState.msgCache.set(m.key.id, {
-              jid,
-              sender: m.key.participant || jid,
-              pushName: m.pushName || 'Unknown',
-              text
-            })
-            if (botState.msgCache.size > 300) {
-              botState.msgCache.delete(botState.msgCache.keys().next().value)
+            botState.msgCache.set(m.key.id, { jid, sender: m.key.participant || jid, pushName: m.pushName || 'User', text })
+            if (botState.msgCache.size > 300) botState.msgCache.delete(botState.msgCache.keys().next().value)
+          }
+
+          const isOwner = Boolean(m.key.fromMe)
+          const isGroup = jid.endsWith('@g.us')
+          const body = text.trim()
+          const prefix = curSettings.prefix || '.'
+
+          if (isGroup && curSettings.antiLink && !isOwner && /(https?:\/\/|chat\.whatsapp\.com\/)/i.test(body)) {
+            try {
+              const sender = m.key.participant || jid
+              const meta = await sock.groupMetadata(jid)
+              if (!meta.participants.find(p => p.id === sender)?.admin) {
+                await sock.sendMessage(jid, { delete: m.key })
+                await sock.sendMessage(jid, { text: `🛡️ *Anti-Link:* @${sender.split('@')[0]}, links danna epa!`, mentions: [sender] })
+                continue
+              }
+            } catch {}
+          }
+
+          const isSelfChat = sock.user?.id && jid === jidNormalizedUser(sock.user.id)
+          if (body && !body.startsWith(prefix)) {
+            const voiced = await checkAutoVoice({ sock, m, jid, body, isGroup, isOwner, isSelfChat, curSettings, number })
+            if (voiced) continue
+          }
+
+          if (!isGroup && !isOwner && curSettings.autoReply && !body.startsWith(prefix)) {
+            const low = body.toLowerCase()
+            if (['hi', 'hello', 'hey'].includes(low)) { await sock.sendMessage(jid, { text: `👋 Hi! *${curSettings.botName}* online. (${prefix}menu)` }, { quoted: m }); continue }
+            if (low === 'gm') { await sock.sendMessage(jid, { text: '☀️ Good Morning!' }, { quoted: m }); continue }
+            if (low === 'gn') { await sock.sendMessage(jid, { text: '🌙 Good Night!' }, { quoted: m }); continue }
+          }
+
+                    if (/^(?:1[0-4]|[0-9])$/.test(body)) {
+            const qId = content?.extendedTextMessage?.contextInfo?.stanzaId
+            const isMenuReply = qId && botState.menuMsgs.has(qId)
+            const recentMenu = !isGroup && (Date.now() - (botState.lastMenuChat.get(jid) || 0) < 60000)
+            if ((isMenuReply || recentMenu) && !(curSettings.mode === 'private' && !isOwner)) {
+              const subCmd = body === '0' ? 'menu' : 'submenu'
+              await handleCommand({
+                sock, m, jid, content, cmd: subCmd, args: [body], fullArg: body, prefix,
+                isOwner, isGroup, curSettings, saveUserSettings,
+                number, botState, activeBots, TMP_DIR, logger
+              })
+              continue
             }
           }
 
-          const prefix = curSettings.prefix || '.'
-          const body = text.trim()
-          if (!body.startsWith(prefix)) continue
+          if (!isGroup && !isOwner && !body.startsWith(prefix) && body) {
+            const low = body.toLowerCase()
+            const customHit = (curSettings.customReplies || []).find(r => r.trigger && low.includes(r.trigger.toLowerCase()))
+            if (customHit) {
+              await sock.sendMessage(jid, { text: customHit.reply }, { quoted: m })
+              continue
+            }
+            if (curSettings.aiChat && (curSettings.geminiKey || process.env.GEMINI_API_KEY)) {
+              const lastAi = aiCooldown.get(jid) || 0
+              if (Date.now() - lastAi > 4000) {
+                aiCooldown.set(jid, Date.now())
+                try {
+                  const ans = await askGemini(curSettings.geminiKey || process.env.GEMINI_API_KEY, body)
+                  await sock.sendMessage(jid, { text: ans }, { quoted: m })
+                  continue
+                } catch {}
+              }
+            }
+          }
 
+          if (!body.startsWith(prefix)) continue
           const args = body.slice(prefix.length).trim().split(/\s+/)
           const cmd = args.shift().toLowerCase()
           const fullArg = args.join(' ').trim()
-          const isOwner = Boolean(m.key.fromMe)
-          const isGroup = jid.endsWith('@g.us')
-
           if (curSettings.mode === 'private' && !isOwner) continue
+          if (curSettings.mode === 'inbox' && isGroup && !isOwner) continue
+          if (curSettings.mode === 'groups' && !isGroup && !isOwner) continue
+          if (curSettings.cmdReact) sock.sendMessage(jid, { react: { text: '⚡', key: m.key } }).catch(() => {})
+          if (curSettings.presence === 'typing') sock.sendPresenceUpdate('composing', jid).catch(() => {})
+          if (curSettings.presence === 'recording') sock.sendPresenceUpdate('recording', jid).catch(() => {})
 
-          addLog(`📩 [${number}] Command: ${prefix}${cmd}`)
-
-          if (cmd === 'menu' || cmd === 'help') {
-            const p = prefix
-            const menuText =
-              `⚡ *${curSettings.botName} PRO* ⚡\n\n` +
-              `📌 *Mode:* ${curSettings.mode.toUpperCase()}\n` +
-              `⌨️ *Prefix:* ${p}\n` +
-              `⏱️ *Uptime:* ${formatUptime(Date.now() - botState.startTime)}\n\n` +
-              `🛠️ *Commands*\n` +
-              `• *${p}ping* - Speed check\n` +
-              `• *${p}alive* - System details\n` +
-              `• *${p}ai <prashnaya>* - AI Chat\n` +
-              `• *${p}vv* - ViewOnce saver (reply)\n` +
-              `• *${p}tagall <msg>* - Group tagall\n` +
-              `• *${p}settings* - Settings balanna\n` +
-              `• *${p}autoview / ${p}autoreact / ${p}antidelete on|off*\n` +
-              `• *${p}mode public|private*`
-            await sock.sendMessage(jid, { text: menuText }, { quoted: m })
-          }
-
-          else if (cmd === 'ping') {
-            const t0 = Date.now()
-            const sent = await sock.sendMessage(jid, { text: '⚡ Checking...' }, { quoted: m })
-            const ms = Date.now() - t0
-            await sock.sendMessage(jid, { text: `⚡ *${curSettings.botName}* Online!\n🚀 Speed: *${ms} ms*`, edit: sent.key })
-          }
-
-          else if (cmd === 'alive') {
-            const ram = (process.memoryUsage().rss / 1024 / 1024).toFixed(1)
-            await sock.sendMessage(
-              jid,
-              {
-                text:
-                  `🤖 *${curSettings.botName} PRO* 🔥\n\n` +
-                  `⏱️ *Uptime:* ${formatUptime(Date.now() - botState.startTime)}\n` +
-                  `💾 *RAM:* ${ram} MB\n` +
-                  `⌨️ *Prefix:* ${prefix}\n` +
-                  `🌐 *Active Bots:* ${activeBots.size}`
-              },
-              { quoted: m }
-            )
-          }
-
-          else if (cmd === 'ai') {
-            if (!fullArg) {
-              await sock.sendMessage(jid, { text: `🧠 Udaharanayak: *${prefix}ai lankawe pradana nagaraya mokakda?*` }, { quoted: m })
-              continue
-            }
-            const key = curSettings.geminiKey || process.env.GEMINI_API_KEY
-            if (!key) {
-              await sock.sendMessage(
-                jid,
-                { text: '🔑 AI wada karanna Web Dashboard eke Settings walata gihin free *Gemini API Key* eka danna (aistudio.google.com).' },
-                { quoted: m }
-              )
-              continue
-            }
-            await sock.sendMessage(jid, { text: '🧠 Hithamin pawathi...' }, { quoted: m })
-            const answer = await askGemini(key, fullArg)
-            await sock.sendMessage(jid, { text: `🤖 *${curSettings.botName} AI:*\n\n${answer}` }, { quoted: m })
-          }
-
-          else if (cmd === 'vv') {
-            const ctx = content.extendedTextMessage?.contextInfo
-            const quotedRaw = ctx?.quotedMessage
-            if (!quotedRaw) {
-              await sock.sendMessage(jid, { text: `❌ ViewOnce media ekakata reply karala *${prefix}vv* gahanna.` }, { quoted: m })
-              continue
-            }
-            const quotedContent = normalizeMessageContent(quotedRaw)
-            const mediaMsg = {
-              key: { remoteJid: jid, id: ctx.stanzaId, participant: ctx.participant || undefined },
-              message: quotedContent
-            }
-            if (quotedContent?.imageMessage) {
-              const buf = await downloadMediaMessage(mediaMsg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
-              await sock.sendMessage(jid, { image: buf, caption: quotedContent.imageMessage.caption || `🔓 *${curSettings.botName}*` }, { quoted: m })
-            } else if (quotedContent?.videoMessage) {
-              const buf = await downloadMediaMessage(mediaMsg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
-              await sock.sendMessage(jid, { video: buf, caption: quotedContent.videoMessage.caption || `🔓 *${curSettings.botName}*` }, { quoted: m })
-            } else if (quotedContent?.audioMessage) {
-              const buf = await downloadMediaMessage(mediaMsg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
-              await sock.sendMessage(jid, { audio: buf, mimetype: 'audio/mp4', ptt: Boolean(quotedContent.audioMessage.ptt) }, { quoted: m })
-            } else {
-              await sock.sendMessage(jid, { text: '❌ Reply kala message eka media ekak nowei.' }, { quoted: m })
-            }
-          }
-
-          else if (cmd === 'tagall') {
-            if (!isGroup || !isOwner) continue
-            const meta = await sock.groupMetadata(jid)
-            const mentions = meta.participants.map(p => p.id)
-            let msg = `📢 *${fullArg || 'Attention Everyone!'}*\n\n`
-            for (const p of meta.participants) msg += `• @${p.id.split('@')[0]}\n`
-            await sock.sendMessage(jid, { text: msg, mentions }, { quoted: m })
-          }
-
-          else if (cmd === 'settings') {
-            if (!isOwner) continue
-            await sock.sendMessage(
-              jid,
-              {
-                text:
-                  `⚙️ *${curSettings.botName} SETTINGS*\n\n` +
-                  `• Prefix: ${prefix}\n` +
-                  `• Mode: ${curSettings.mode}\n` +
-                  `• Auto View: ${curSettings.autoViewStatus ? 'ON ✅' : 'OFF ❌'}\n` +
-                  `• Auto React: ${curSettings.autoReactStatus ? 'ON ✅' : 'OFF ❌'}\n` +
-                  `• Anti-Delete: ${curSettings.antiDelete ? 'ON ✅' : 'OFF ❌'}`
-              },
-              { quoted: m }
-            )
-          }
-
-          else if (cmd === 'autoview' || cmd === 'autoreact' || cmd === 'antidelete') {
-            if (!isOwner) continue
-            const val = args[0]?.toLowerCase()
-            if (val !== 'on' && val !== 'off') continue
-            if (cmd === 'autoview') curSettings.autoViewStatus = val === 'on'
-            if (cmd === 'autoreact') curSettings.autoReactStatus = val === 'on'
-            if (cmd === 'antidelete') curSettings.antiDelete = val === 'on'
-            saveUserSettings(number, curSettings)
-            await sock.sendMessage(jid, { text: `✅ *${cmd}* -> *${val.toUpperCase()}*` }, { quoted: m })
-          }
-
-          else if (cmd === 'mode') {
-            if (!isOwner) continue
-            const val = args[0]?.toLowerCase()
-            if (val !== 'public' && val !== 'private') continue
-            curSettings.mode = val
-            saveUserSettings(number, curSettings)
-            await sock.sendMessage(jid, { text: `✅ Mode -> *${val.toUpperCase()}*` }, { quoted: m })
-          }
+          addLog(`📩 [${number}] ${prefix}${cmd}`)
+          await handleCommand({
+            sock, m, jid, content, cmd, args, fullArg, prefix,
+            isOwner, isGroup, curSettings, saveUserSettings,
+            number, botState, activeBots, TMP_DIR, logger
+          })
         } catch (err) {
-          console.error(`[${number}] Error:`, err.message)
+          console.error(`[${number}]`, err.message)
         }
       }
     })
 
-    sock.connect().catch((err) => {
-      if (!settled) {
-        settled = true
-        if (timeout) clearTimeout(timeout)
-        reject(err)
-      }
-    })
+    sock.connect().catch((err) => { if (!settled) { settled = true; if (timeout) clearTimeout(timeout); reject(err) } })
   })
 }
 
-// --- WEB API ENDPOINTS ---
 app.get('/api/bots', (req, res) => {
   let onlineCount = 0
   const bots = []
   for (const b of activeBots.values()) {
     if (b.status === 'open') onlineCount++
-    bots.push({
-      number: b.number,
-      status: b.status,
-      botName: b.settings.botName,
-      prefix: b.settings.prefix
-    })
+    bots.push({ number: b.number, status: b.status, botName: b.settings.botName })
   }
-  res.json({ onlineCount, total: activeBots.size, bots })
+  res.json({ onlineCount, bots })
 })
-
-app.get('/api/logs', (req, res) => {
-  res.json({ logs: activityLogs })
-})
+app.get('/api/logs', (req, res) => res.json({ logs: activityLogs }))
 
 app.post('/api/pair', async (req, res) => {
   const number = cleanNum(req.body?.number)
-  if (number.length < 10 || number.length > 15) {
-    return res.json({ ok: false, error: 'Hari WhatsApp number ekak denna (Uda: 94783090301)' })
+  if (number.length < 10 || number.length > 15) return res.json({ ok: false, error: 'Hari WhatsApp number ekak denna.' })
+  if (activeBots.get(number)?.status === 'open') return res.json({ ok: false, error: 'Danatamath online!' })
+  const cf = path.join(sessionPath(number), 'creds.json')
+  if (fs.existsSync(cf)) {
+    try { if (!JSON.parse(fs.readFileSync(cf, 'utf8')).registered) fs.rmSync(sessionPath(number), { recursive: true, force: true }) }
+    catch { fs.rmSync(sessionPath(number), { recursive: true, force: true }) }
   }
-  const existing = activeBots.get(number)
-  if (existing && existing.status === 'open') {
-    return res.json({ ok: false, error: 'Me number eka danatamath online connect wela thiyenne!' })
-  }
-
-  const credsFile = path.join(sessionPath(number), 'creds.json')
-  if (fs.existsSync(credsFile)) {
-    try {
-      const creds = JSON.parse(fs.readFileSync(credsFile, 'utf8'))
-      if (!creds.registered) fs.rmSync(sessionPath(number), { recursive: true, force: true })
-    } catch {
-      fs.rmSync(sessionPath(number), { recursive: true, force: true })
-    }
-  }
-
-  try {
-    const code = await startSession(number, true)
-    res.json({ ok: true, number, code })
-  } catch (err) {
-    res.json({ ok: false, error: err.message })
-  }
+  try { res.json({ ok: true, number, code: await startSession(number, true) }) }
+  catch (e) { res.json({ ok: false, error: e.message }) }
 })
 
-app.get('/api/status/:number', (req, res) => {
-  const number = cleanNum(req.params.number)
-  const bot = activeBots.get(number)
-  res.json({ status: bot ? bot.status : 'offline' })
-})
-
+app.get('/api/status/:number', (req, res) => res.json({ status: activeBots.get(cleanNum(req.params.number))?.status || 'offline' }))
 app.get('/api/settings/:number', (req, res) => {
-  const number = cleanNum(req.params.number)
-  if (!fs.existsSync(sessionPath(number))) {
-    return res.json({ ok: false, error: 'Me number eka thama pair karala naha.' })
-  }
-  const bot = activeBots.get(number)
-  const settings = bot ? bot.settings : loadUserSettings(number)
-  res.json({ ok: true, status: bot ? bot.status : 'offline', settings })
+  const num = cleanNum(req.params.number)
+  if (!fs.existsSync(sessionPath(num))) return res.json({ ok: false, error: 'Pair karala naha.' })
+  const b = activeBots.get(num)
+  res.json({ ok: true, status: b?.status || 'offline', settings: b ? b.settings : loadUserSettings(num) })
 })
-
 app.post('/api/settings/:number', (req, res) => {
-  const number = cleanNum(req.params.number)
-  if (!fs.existsSync(sessionPath(number))) {
-    return res.json({ ok: false, error: 'Number eka hoyaganna bari una.' })
-  }
-  const bot = activeBots.get(number)
-  const cur = bot ? bot.settings : loadUserSettings(number)
-  cur.botName = String(req.body.botName || 'CRASH DELTA').trim().slice(0, 30) || 'CRASH DELTA'
-  cur.prefix = String(req.body.prefix || '.').trim().slice(0, 2) || '.'
-  cur.autoViewStatus = Boolean(req.body.autoViewStatus)
-  cur.autoReactStatus = Boolean(req.body.autoReactStatus)
-  cur.antiDelete = Boolean(req.body.antiDelete)
-  cur.mode = req.body.mode === 'private' ? 'private' : 'public'
-  cur.geminiKey = String(req.body.geminiKey || '').trim()
-  saveUserSettings(number, cur)
-  addLog(`⚙️ [${number}] Settings updated via Web`)
+  const num = cleanNum(req.params.number)
+  if (!fs.existsSync(sessionPath(num))) return res.json({ ok: false, error: 'Number eka naha.' })
+  const b = activeBots.get(num)
+  const cur = b ? b.settings : loadUserSettings(num)
+  Object.assign(cur, {
+    botName: String(req.body.botName || 'CRASH DELTA').trim().slice(0, 30) || 'CRASH DELTA',
+    prefix: String(req.body.prefix || '.').trim().slice(0, 2) || '.',
+    autoViewStatus: Boolean(req.body.autoViewStatus),
+    autoReactStatus: Boolean(req.body.autoReactStatus),
+    antiDelete: Boolean(req.body.antiDelete),
+    antiEdit: Boolean(req.body.antiEdit),
+    autoReply: Boolean(req.body.autoReply),
+    welcome: Boolean(req.body.welcome),
+    antiLink: Boolean(req.body.antiLink),
+    mode: req.body.mode === 'private' ? 'private' : 'public',
+    aiChat: Boolean(req.body.aiChat),
+    geminiKey: String(req.body.geminiKey || '').trim()
+  })
+  saveUserSettings(num, cur)
+  res.json({ ok: true })
+})
+app.post('/api/replies/:number', (req, res) => {
+  const num = cleanNum(req.params.number)
+  if (!fs.existsSync(sessionPath(num))) return res.json({ ok: false, error: 'Number eka naha.' })
+  const b = activeBots.get(num)
+  const cur = b ? b.settings : loadUserSettings(num)
+  cur.customReplies = Array.isArray(req.body.customReplies) ? req.body.customReplies.slice(0, 50) : []
+  saveUserSettings(num, cur)
+  addLog(`🤖 [${num}] Custom replies updated (${cur.customReplies.length})`)
   res.json({ ok: true })
 })
 
 app.post('/api/send/:number', async (req, res) => {
-  const number = cleanNum(req.params.number)
-  const bot = activeBots.get(number)
-  if (!bot || bot.status !== 'open') {
-    return res.json({ ok: false, error: 'Bot online naha.' })
-  }
-  const rawTo = String(req.body?.to || '').trim()
-  const text = String(req.body?.text || '').trim()
-  if (!rawTo || !text) {
-    return res.json({ ok: false, error: 'Number eka saha message eka denna.' })
-  }
-  const targetJid = rawTo.includes('@g.us') ? rawTo : `${cleanNum(rawTo)}@s.whatsapp.net`
-  try {
-    await bot.sock.sendMessage(targetJid, { text })
-    addLog(`📤 [${number}] Sent web msg to ${rawTo}`)
-    res.json({ ok: true })
-  } catch (err) {
-    res.json({ ok: false, error: err.message })
-  }
+  const num = cleanNum(req.params.number)
+  const b = activeBots.get(num)
+  if (!b || b.status !== 'open') return res.json({ ok: false, error: 'Bot online naha.' })
+  const rawTo = String(req.body?.to || '').trim(), text = String(req.body?.text || '').trim()
+  if (!rawTo || !text) return res.json({ ok: false, error: 'Number & message denna.' })
+  const target = rawTo.includes('@g.us') ? rawTo : cleanNum(rawTo) + '@s.whatsapp.net'
+  try { await b.sock.sendMessage(target, { text }); addLog(`📤 [${num}] Web msg to ${rawTo}`); res.json({ ok: true }) }
+  catch (e) { res.json({ ok: false, error: e.message }) }
 })
 
 app.post('/api/logout/:number', async (req, res) => {
-  const number = cleanNum(req.params.number)
-  const bot = activeBots.get(number)
-  if (bot) {
-    try { await bot.sock.logout() } catch {}
-    try { await bot.sock.disconnect() } catch {}
-    activeBots.delete(number)
-  }
-  fs.rmSync(sessionPath(number), { recursive: true, force: true })
-  addLog(`🔌 [${number}] Logged out via Web`)
+  const num = cleanNum(req.params.number)
+  const b = activeBots.get(num)
+  if (b) { try { await b.sock.logout() } catch {} try { await b.sock.disconnect() } catch {} activeBots.delete(num) }
+  fs.rmSync(sessionPath(num), { recursive: true, force: true })
   res.json({ ok: true })
 })
 
-async function bootSavedBots() {
-  const folders = fs.readdirSync(SESSIONS_DIR)
-  for (const num of folders) {
-    const credsFile = path.join(SESSIONS_DIR, num, 'creds.json')
-    if (fs.existsSync(credsFile)) {
-      addLog(`🔄 Restoring session: ${num}`)
-      startSession(num, false).catch((e) => addLog(`❌ Restore failed [${num}]: ${e.message}`))
+
+setInterval(() => {
+  try {
+    for (const f of fs.readdirSync(TMP_DIR)) {
+      const fp = path.join(TMP_DIR, f)
+      if (Date.now() - fs.statSync(fp).mtimeMs > 600000) fs.unlinkSync(fp)
     }
-  }
-}
+  } catch {}
+}, 600000)
 
 app.listen(PORT, () => {
-  addLog(`🌐 Server started on port ${PORT}`)
-  console.log(`\n🌐 Crash Delta Pro Panel: http://localhost:${PORT}`)
-  bootSavedBots()
+  addLog(`🌐 CRASH DELTA Pair Site running on port ${PORT}`)
+  console.log(`\n🌐 CRASH DELTA Pair Site: http://localhost:${PORT}/crash_delta`)
+  for (const num of fs.readdirSync(SESSIONS_DIR)) {
+    if (fs.existsSync(path.join(SESSIONS_DIR, num, 'creds.json'))) startSession(num, false).catch(() => {})
+  }
 })

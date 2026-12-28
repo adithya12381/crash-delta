@@ -3,462 +3,245 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CRASH DELTA PRO — Control Panel</title>
+  <title>CRASH DELTA MINI — Pro Panel</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body {
-      background: radial-gradient(circle at top, #0f172a, #030712);
-      color: #f3f4f6;
-      min-height: 100vh;
-      padding: 18px 12px 40px;
-      display: flex;
-      justify-content: center;
-    }
+    body { background: radial-gradient(circle at top, #0f172a, #030712); color: #f3f4f6; min-height: 100vh; padding: 16px 12px 40px; display: flex; justify-content: center; }
     .container { width: 100%; max-width: 480px; }
-    .header {
-      text-align: center;
-      margin-bottom: 14px;
-      padding: 18px;
-      border-radius: 18px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(56, 189, 248, 0.25);
-      box-shadow: 0 0 28px rgba(56, 189, 248, 0.12);
-    }
-    .header h1 {
-      font-size: 1.55rem;
-      background: linear-gradient(90deg, #38bdf8, #c084fc);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      letter-spacing: 1px;
-    }
-    .badge {
-      display: inline-block;
-      margin-top: 8px;
-      padding: 4px 12px;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      background: rgba(16, 185, 129, 0.15);
-      color: #34d399;
-      border: 1px solid rgba(16, 185, 129, 0.35);
-    }
-    .bot-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      justify-content: center;
-      margin-top: 10px;
-    }
-    .pill {
-      padding: 5px 11px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      color: #7dd3fc;
-      cursor: pointer;
-    }
-    .tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-    .tab-btn {
-      padding: 11px 6px;
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 12px;
-      background: rgba(255,255,255,0.04);
-      color: #9ca3af;
-      font-weight: 600;
-      font-size: 0.88rem;
-      cursor: pointer;
-    }
-    .tab-btn.active {
-      background: linear-gradient(135deg, #0284c7, #7c3aed);
-      color: #fff;
-      border-color: transparent;
-    }
-    .card {
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 18px;
-      padding: 18px;
-      display: none;
-    }
+    .header { text-align: center; margin-bottom: 14px; padding: 18px; border-radius: 20px; background: rgba(255,255,255,0.04); border: 1px solid rgba(56,189,248,0.28); box-shadow: 0 0 28px rgba(56,189,248,0.14); }
+    .header h1 { font-size: 1.55rem; background: linear-gradient(90deg, #38bdf8, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .badge { display: inline-block; margin-top: 8px; padding: 4px 12px; border-radius: 999px; font-size: 0.8rem; background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.35); }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
+    .pill { padding: 5px 11px; border-radius: 999px; font-size: 0.78rem; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.35); color: #7dd3fc; cursor: pointer; }
+    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
+    .tab-btn { padding: 10px 4px; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; background: rgba(255,255,255,0.04); color: #9ca3af; font-weight: 600; font-size: 0.8rem; cursor: pointer; }
+    .tab-btn.active { background: linear-gradient(135deg, #0284c7, #7c3aed); color: #fff; border-color: transparent; }
+    .card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px; padding: 18px; display: none; }
     .card.active { display: block; }
-    label { display: block; font-size: 0.83rem; color: #cbd5e1; margin-bottom: 6px; }
-    input[type="text"], select, textarea {
-      width: 100%;
-      padding: 11px 13px;
-      border-radius: 12px;
-      border: 1px solid rgba(255,255,255,0.15);
-      background: rgba(0,0,0,0.38);
-      color: #fff;
-      font-size: 0.96rem;
-      margin-bottom: 12px;
-      outline: none;
-    }
-    input:focus, textarea:focus { border-color: #38bdf8; }
+    label { display: block; font-size: 0.82rem; color: #cbd5e1; margin-bottom: 5px; }
+    input[type="text"], select, textarea { width: 100%; padding: 11px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15); background: rgba(0,0,0,0.4); color: #fff; font-size: 0.94rem; margin-bottom: 12px; outline: none; }
     .row-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
-    .btn {
-      width: 100%;
-      padding: 12px;
-      border: none;
-      border-radius: 12px;
-      font-size: 0.98rem;
-      font-weight: 700;
-      color: #fff;
-      background: linear-gradient(135deg, #0ea5e9, #8b5cf6);
-      cursor: pointer;
-    }
-    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
-    .btn-danger {
-      background: rgba(239, 68, 68, 0.2);
-      border: 1px solid rgba(239, 68, 68, 0.5);
-      color: #fca5a5;
-      margin-top: 10px;
-    }
-    .code-box {
-      margin-top: 14px;
-      padding: 15px;
-      border-radius: 14px;
-      background: rgba(14, 165, 233, 0.1);
-      border: 1px dashed #38bdf8;
-      text-align: center;
-      display: none;
-    }
-    .code-text {
-      font-size: 1.85rem;
-      font-weight: 800;
-      letter-spacing: 5px;
-      color: #38bdf8;
-      margin: 8px 0;
-    }
-    .copy-btn {
-      padding: 7px 14px;
-      border-radius: 8px;
-      border: none;
-      background: #38bdf8;
-      color: #05070e;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .switch-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 10px 0;
-      border-bottom: 1px solid rgba(255,255,255,0.07);
-    }
-    .switch-row:last-of-type { border-bottom: none; margin-bottom: 12px; }
+    .btn { width: 100%; padding: 12px; border: none; border-radius: 12px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #0ea5e9, #8b5cf6); cursor: pointer; }
+    .btn-danger { background: rgba(239,68,68,0.2); border: 1px solid rgba(239,68,68,0.5); color: #fca5a5; margin-top: 10px; }
+    .code-box { margin-top: 14px; padding: 15px; border-radius: 14px; background: rgba(14,165,233,0.1); border: 1px dashed #38bdf8; text-align: center; display: none; }
+    .code-text { font-size: 1.85rem; font-weight: 800; letter-spacing: 5px; color: #38bdf8; margin: 8px 0; }
+    .copy-btn { padding: 8px 14px; border-radius: 9px; border: none; background: #38bdf8; color: #05070e; font-weight: 700; cursor: pointer; }
+    .switch-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.07); }
     input[type="checkbox"] { width: 20px; height: 20px; accent-color: #38bdf8; }
-    .msg { margin-top: 10px; font-size: 0.88rem; text-align: center; color: #cbd5e1; }
-    .log-box {
-      margin-top: 14px;
-      background: #020617;
-      border: 1px solid rgba(255,255,255,0.12);
-      border-radius: 12px;
-      padding: 10px;
-      height: 190px;
-      overflow-y: auto;
-      font-family: monospace;
-      font-size: 0.78rem;
-      color: #94a3b8;
-    }
-    .log-item { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .msg { margin-top: 10px; font-size: 0.86rem; text-align: center; color: #cbd5e1; }
+    .rep-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 10px; background: rgba(0,0,0,0.3); border-radius: 10px; margin-bottom: 7px; font-size: 0.85rem; }
+    .log-box { margin-top: 14px; background: #020617; border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 10px; height: 170px; overflow-y: auto; font-family: monospace; font-size: 0.78rem; color: #94a3b8; }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
-      <h1>⚡ CRASH DELTA PRO</h1>
+      <h1>⚡ CRASH DELTA MINI</h1>
       <div class="badge" id="botCount">🟢 Active Bots: 0</div>
-      <div class="bot-pills" id="botPills"></div>
+      <div class="pills" id="botPills"></div>
     </div>
 
     <div class="tabs">
       <button class="tab-btn active" onclick="showTab('pair', this)">🔗 Pair</button>
       <button class="tab-btn" onclick="showTab('settings', this)">⚙️ Settings</button>
+      <button class="tab-btn" onclick="showTab('replies', this)">🤖 Replies</button>
       <button class="tab-btn" onclick="showTab('control', this)">💬 Control</button>
     </div>
 
-    <!-- PAIR TAB -->
     <div id="tab-pair" class="card active">
-      <label>WhatsApp Number (Country code ekka, 0 nathuwa)</label>
-      <input type="text" id="pairNum" placeholder="Uda: 94783090301" />
+      <label>WhatsApp Number (947xxxxxxxx)</label>
+      <input type="text" id="pairNum" placeholder="94783090301" />
       <button class="btn" id="pairBtn" onclick="getPairCode()">Get Pair Code 🚀</button>
-
       <div class="code-box" id="codeBox">
-        <div style="font-size:0.82rem;color:#94a3b8;">WhatsApp > Linked Devices > Link with phone number instead</div>
+        <div style="font-size:0.8rem;color:#94a3b8;">WhatsApp > Linked Devices > Link with phone number instead</div>
         <div class="code-text" id="pairCode">--------</div>
         <button class="copy-btn" onclick="copyCode()">Copy Code 📋</button>
-        <div class="msg" id="pairStatus">⏳ Waiting for WhatsApp link...</div>
+        <div class="msg" id="pairStatus">⏳ Waiting...</div>
       </div>
       <div class="msg" id="pairMsg"></div>
     </div>
 
-    <!-- SETTINGS TAB -->
     <div id="tab-settings" class="card">
-      <label>Connected WhatsApp Number (Udin select karannath puluwan)</label>
+      <label>Connected Number</label>
       <div style="display:flex;gap:8px;margin-bottom:12px;">
         <input type="text" id="setNum" placeholder="94783090301" style="margin-bottom:0;" />
-        <button class="copy-btn" onclick="loadSettings()" style="padding:0 16px;">Load</button>
+        <button class="copy-btn" onclick="loadSettings()">Load</button>
       </div>
-
       <div id="settingsArea" style="display:none;">
-        <div class="msg" id="connStatus" style="margin-bottom:12px;text-align:left;"></div>
-
         <div class="row-2">
-          <div>
-            <label>🤖 Bot Name</label>
-            <input type="text" id="sBotName" placeholder="CRASH DELTA" />
-          </div>
-          <div>
-            <label>⌨️ Prefix</label>
-            <input type="text" id="sPrefix" placeholder="." maxlength="2" />
-          </div>
+          <div><label>🤖 Bot Name</label><input type="text" id="sName" /></div>
+          <div><label>⌨️ Prefix</label><input type="text" id="sPref" maxlength="2" /></div>
         </div>
-
-        <div class="switch-row">
-          <span>👁️ Auto View Status</span>
-          <input type="checkbox" id="sAutoView" />
-        </div>
-        <div class="switch-row">
-          <span>❤️ Auto React Status</span>
-          <input type="checkbox" id="sAutoReact" />
-        </div>
-        <div class="switch-row">
-          <span>🗑️ Anti-Delete Alert</span>
-          <input type="checkbox" id="sAntiDelete" />
-        </div>
-
-        <label style="margin-top:8px;">🔒 Bot Mode</label>
-        <select id="sMode">
-          <option value="public">Public (Hamotama)</option>
-          <option value="private">Private (Owner ta witharai)</option>
-        </select>
-
-        <label>🧠 Gemini AI API Key (Optional)</label>
-        <input type="text" id="sGeminiKey" placeholder="AIzaSy..." />
-
+        <div class="switch-row"><span>👁️ Auto View Status</span><input type="checkbox" id="sAV" /></div>
+        <div class="switch-row"><span>❤️ Auto React Status</span><input type="checkbox" id="sAR" /></div>
+        <div class="switch-row"><span>🗑️ Anti-Delete</span><input type="checkbox" id="sAD" /></div>
+        <div class="switch-row"><span>✏️ Anti-Edit</span><input type="checkbox" id="sAE" /></div>
+        <div class="switch-row"><span>💬 Auto Reply (hi/gm/gn)</span><input type="checkbox" id="sARep" /></div>
+        <div class="switch-row"><span>🧠 AI Auto-Chat (Private)</span><input type="checkbox" id="sAiChat" /></div>
+        <div class="switch-row"><span>👋 Group Welcome</span><input type="checkbox" id="sWel" /></div>
+        <div class="switch-row"><span>🛡️ Group Anti-Link</span><input type="checkbox" id="sAL" /></div>
+        <label style="margin-top:8px;">🔒 Mode</label>
+        <select id="sMode"><option value="public">Public</option><option value="private">Private</option></select>
+        <label>🧠 Gemini AI API Key (Optional - .ai & AI Chat)</label>
+        <input type="text" id="sKey" placeholder="AIzaSy..." />
         <button class="btn" onclick="saveSettings()">Save Settings 💾</button>
-        <button class="btn btn-danger" onclick="logoutBot()">Disconnect / Logout Bot 🔌</button>
+        <button class="btn btn-danger" onclick="logoutBot()">Logout Bot 🔌</button>
       </div>
       <div class="msg" id="setMsg"></div>
     </div>
 
-    <!-- CONTROL & LOGS TAB -->
+    <div id="tab-replies" class="card">
+      <label>Connected Number</label>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input type="text" id="repNum" placeholder="94783090301" style="margin-bottom:0;" />
+        <button class="copy-btn" onclick="loadReplies()">Load</button>
+      </div>
+      <label>Trigger Word (e.g. price)</label>
+      <input type="text" id="rTrig" placeholder="price" />
+      <label>Bot Reply Message</label>
+      <textarea id="rMsg" rows="2" placeholder="Rs. 2,500/- Call 078..."></textarea>
+      <button class="btn" onclick="addReply()">Add Auto-Reply ➕</button>
+      <div id="repList" style="margin-top:14px;"></div>
+      <div class="msg" id="repStat"></div>
+    </div>
+
     <div id="tab-control" class="card">
-      <label>Bot Number (Connect wela inna oyage number eka)</label>
-      <input type="text" id="sendFrom" placeholder="94783090301" />
-
-      <label>Receiver Number (Message eka yawanna ona kena)</label>
-      <input type="text" id="sendTo" placeholder="94771234567" />
-
-      <label>Message Text</label>
-      <textarea id="sendText" rows="3" placeholder="Website eken yawana message ekak..."></textarea>
-
-      <button class="btn" onclick="sendMessageFromWeb()">Send WhatsApp Message 📤</button>
+      <label>Bot Number</label><input type="text" id="sendFrom" placeholder="94783090301" />
+      <label>Receiver Number</label><input type="text" id="sendTo" placeholder="94771234567" />
+      <label>Message</label><textarea id="sendText" rows="3"></textarea>
+      <button class="btn" onclick="sendWebMsg()">Send Message 📤</button>
       <div class="msg" id="sendMsg"></div>
-
-      <label style="margin-top:16px;">📡 Live Activity Log</label>
-      <div class="log-box" id="logBox">Loading logs...</div>
+      <label style="margin-top:14px;">📡 Live Activity Log</label>
+      <div class="log-box" id="logBox">Loading...</div>
     </div>
   </div>
 
   <script>
-    let pollTimer = null;
-
-    function esc(str) {
-      return String(str).replace(/[&<>"']/g, s => ({
-        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-      }[s]));
-    }
+    let pollTimer = null, curReplies = []
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 
     function showTab(name, btn) {
-      document.querySelectorAll('.card').forEach(c => c.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.getElementById('tab-' + name).classList.add('active');
-      if (btn) btn.classList.add('active');
+      document.querySelectorAll('.card').forEach(c => c.classList.remove('active'))
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'))
+      document.getElementById('tab-' + name).classList.add('active')
+      if (btn) btn.classList.add('active')
     }
 
-    function selectBot(num) {
-      document.getElementById('setNum').value = num;
-      document.getElementById('sendFrom').value = num;
-      const settingsBtn = document.querySelectorAll('.tab-btn')[1];
-      showTab('settings', settingsBtn);
-      loadSettings();
-    }
-
-    async function refreshDashboard() {
+    async function refresh() {
       try {
-        const res = await fetch('/api/bots');
-        const data = await res.json();
-        document.getElementById('botCount').innerText = `🟢 Active Bots: ${data.onlineCount}`;
-        const pills = document.getElementById('botPills');
-        pills.innerHTML = '';
-        (data.bots || []).forEach(b => {
-          const btn = document.createElement('button');
-          btn.className = 'pill';
-          btn.textContent = `${b.status === 'open' ? '🟢' : '🟡'} ${b.number} (${b.botName})`;
-          btn.onclick = () => selectBot(b.number);
-          pills.appendChild(btn);
-        });
-        if (data.bots?.length && !document.getElementById('setNum').value) {
-          document.getElementById('setNum').value = data.bots[0].number;
-          document.getElementById('sendFrom').value = data.bots[0].number;
+        const d = await (await fetch('/api/bots')).json()
+        document.getElementById('botCount').innerText = `🟢 Active Bots: ${d.onlineCount}`
+        const pills = document.getElementById('botPills'); pills.innerHTML = ''
+        ;(d.bots || []).forEach(b => {
+          const btn = document.createElement('button'); btn.className = 'pill'
+          btn.textContent = `${b.status === 'open' ? '🟢' : '🟡'} ${b.number}`
+          btn.onclick = () => {
+            ['setNum','repNum','sendFrom'].forEach(id => document.getElementById(id).value = b.number)
+            showTab('settings', document.querySelectorAll('.tab-btn')[1]); loadSettings(); loadReplies()
+          }
+          pills.appendChild(btn)
+        })
+        if (d.bots?.length && !document.getElementById('setNum').value) {
+          ['setNum','repNum','sendFrom'].forEach(id => document.getElementById(id).value = d.bots[0].number)
         }
       } catch {}
-
       try {
-        const res = await fetch('/api/logs');
-        const data = await res.json();
-        const box = document.getElementById('logBox');
-        if (!data.logs?.length) {
-          box.innerHTML = '<div class="log-item">Thama activity naha...</div>';
-        } else {
-          box.innerHTML = data.logs.map(l => `<div class="log-item">${esc(l)}</div>`).join('');
-        }
+        const l = await (await fetch('/api/logs')).json()
+        document.getElementById('logBox').innerHTML = (l.logs || []).map(x => `<div>${esc(x)}</div>`).join('')
       } catch {}
     }
-    refreshDashboard();
-    setInterval(refreshDashboard, 4000);
+    refresh(); setInterval(refresh, 4000)
 
     async function getPairCode() {
-      const num = document.getElementById('pairNum').value.trim();
-      const btn = document.getElementById('pairBtn');
-      const msg = document.getElementById('pairMsg');
-      const box = document.getElementById('codeBox');
-      msg.innerText = '';
-      box.style.display = 'none';
-      if (pollTimer) clearInterval(pollTimer);
-
-      btn.disabled = true;
-      btn.innerText = 'Generating Code... ⏳';
-      try {
-        const res = await fetch('/api/pair', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ number: num })
-        });
-        const data = await res.json();
-        if (!data.ok) {
-          msg.innerText = '❌ ' + data.error;
-        } else {
-          document.getElementById('pairCode').innerText = data.code;
-          document.getElementById('pairStatus').innerText = '⏳ Code eka WhatsApp eke gahanna...';
-          box.style.display = 'block';
-          document.getElementById('setNum').value = data.number;
-          document.getElementById('sendFrom').value = data.number;
-          startPolling(data.number);
-        }
-      } catch {
-        msg.innerText = '❌ Server error ekak.';
-      }
-      btn.disabled = false;
-      btn.innerText = 'Get Pair Code 🚀';
-    }
-
-    function copyCode() {
-      const code = document.getElementById('pairCode').innerText;
-      navigator.clipboard?.writeText(code);
-      alert('Code copied: ' + code);
-    }
-
-    function startPolling(number) {
-      let tries = 0;
+      const btn = document.getElementById('pairBtn'), msg = document.getElementById('pairMsg'), box = document.getElementById('codeBox')
+      btn.disabled = true; msg.innerText = ''; box.style.display = 'none'; if (pollTimer) clearInterval(pollTimer)
+      const d = await (await fetch('/api/pair', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ number:document.getElementById('pairNum').value }) })).json()
+      btn.disabled = false
+      if (!d.ok) return msg.innerText = '❌ ' + d.error
+      document.getElementById('pairCode').innerText = d.code; box.style.display = 'block'
+      ;['setNum','repNum','sendFrom'].forEach(id => document.getElementById(id).value = d.number)
       pollTimer = setInterval(async () => {
-        tries++;
-        if (tries > 40) return clearInterval(pollTimer);
-        try {
-          const res = await fetch('/api/status/' + number);
-          const data = await res.json();
-          if (data.status === 'open') {
-            document.getElementById('pairStatus').innerText = '✅ Connected! Crash Delta Online! 🚀';
-            refreshDashboard();
-            clearInterval(pollTimer);
-          }
-        } catch {}
-      }, 2500);
+        const s = await (await fetch('/api/status/' + d.number)).json()
+        if (s.status === 'open') { document.getElementById('pairStatus').innerText = '✅ Connected!'; refresh(); clearInterval(pollTimer) }
+      }, 2500)
     }
+    function copyCode() { const c = document.getElementById('pairCode').innerText; navigator.clipboard?.writeText(c); alert('Copied: ' + c) }
 
     async function loadSettings() {
-      const num = document.getElementById('setNum').value.replace(/[^0-9]/g, '');
-      const msg = document.getElementById('setMsg');
-      msg.innerText = '';
-      if (!num) return (msg.innerText = '❌ Number eka denna.');
-
-      const res = await fetch('/api/settings/' + num);
-      const data = await res.json();
-      if (!data.ok) {
-        document.getElementById('settingsArea').style.display = 'none';
-        return (msg.innerText = '❌ ' + data.error);
-      }
-      document.getElementById('connStatus').innerText =
-        data.status === 'open' ? '🟢 Status: Online' : '🟡 Status: Connecting / Offline';
-      document.getElementById('sBotName').value = data.settings.botName || 'CRASH DELTA';
-      document.getElementById('sPrefix').value = data.settings.prefix || '.';
-      document.getElementById('sAutoView').checked = data.settings.autoViewStatus;
-      document.getElementById('sAutoReact').checked = data.settings.autoReactStatus;
-      document.getElementById('sAntiDelete').checked = data.settings.antiDelete;
-      document.getElementById('sMode').value = data.settings.mode;
-      document.getElementById('sGeminiKey').value = data.settings.geminiKey || '';
-      document.getElementById('settingsArea').style.display = 'block';
+      const num = document.getElementById('setNum').value.replace(/[^0-9]/g, '')
+      const d = await (await fetch('/api/settings/' + num)).json()
+      if (!d.ok) return document.getElementById('setMsg').innerText = '❌ ' + d.error
+      document.getElementById('setMsg').innerText = ''
+      document.getElementById('sName').value = d.settings.botName
+      document.getElementById('sPref').value = d.settings.prefix
+      document.getElementById('sAV').checked = d.settings.autoViewStatus
+      document.getElementById('sAR').checked = d.settings.autoReactStatus
+      document.getElementById('sAD').checked = d.settings.antiDelete
+      document.getElementById('sAE').checked = d.settings.antiEdit
+      document.getElementById('sARep').checked = d.settings.autoReply
+      document.getElementById('sAiChat').checked = Boolean(d.settings.aiChat)
+      document.getElementById('sWel').checked = d.settings.welcome
+      document.getElementById('sAL').checked = d.settings.antiLink
+      document.getElementById('sMode').value = d.settings.mode
+      document.getElementById('sKey').value = d.settings.geminiKey || ''
+      document.getElementById('settingsArea').style.display = 'block'
     }
 
     async function saveSettings() {
-      const num = document.getElementById('setNum').value.replace(/[^0-9]/g, '');
-      const msg = document.getElementById('setMsg');
-      const payload = {
-        botName: document.getElementById('sBotName').value.trim() || 'CRASH DELTA',
-        prefix: document.getElementById('sPrefix').value.trim() || '.',
-        autoViewStatus: document.getElementById('sAutoView').checked,
-        autoReactStatus: document.getElementById('sAutoReact').checked,
-        antiDelete: document.getElementById('sAntiDelete').checked,
-        mode: document.getElementById('sMode').value,
-        geminiKey: document.getElementById('sGeminiKey').value.trim()
-      };
-      const res = await fetch('/api/settings/' + num, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      msg.innerText = data.ok ? '✅ Settings save una!' : '❌ ' + data.error;
-      refreshDashboard();
+      const num = document.getElementById('setNum').value.replace(/[^0-9]/g, '')
+      const d = await (await fetch('/api/settings/' + num, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          botName:document.getElementById('sName').value, prefix:document.getElementById('sPref').value,
+          autoViewStatus:document.getElementById('sAV').checked, autoReactStatus:document.getElementById('sAR').checked,
+          antiDelete:document.getElementById('sAD').checked, antiEdit:document.getElementById('sAE').checked,
+          autoReply:document.getElementById('sARep').checked, aiChat:document.getElementById('sAiChat').checked,
+          welcome:document.getElementById('sWel').checked, antiLink:document.getElementById('sAL').checked,
+          mode:document.getElementById('sMode').value, geminiKey:document.getElementById('sKey').value
+        })
+      })).json()
+      document.getElementById('setMsg').innerText = d.ok ? '✅ Saved!' : '❌ ' + d.error; refresh()
     }
 
     async function logoutBot() {
-      const num = document.getElementById('setNum').value.replace(/[^0-9]/g, '');
-      if (!confirm('Aththatama me bot wa disconnect karannada?')) return;
-      const res = await fetch('/api/logout/' + num, { method: 'POST' });
-      const data = await res.json();
-      document.getElementById('setMsg').innerText = data.ok ? '🔌 Bot disconnected!' : '❌ ' + data.error;
-      document.getElementById('settingsArea').style.display = 'none';
-      refreshDashboard();
+      const num = document.getElementById('setNum').value.replace(/[^0-9]/g, '')
+      if (!confirm('Disconnect?')) return
+      await fetch('/api/logout/' + num, { method:'POST' })
+      document.getElementById('settingsArea').style.display = 'none'; refresh()
     }
 
-    async function sendMessageFromWeb() {
-      const from = document.getElementById('sendFrom').value.replace(/[^0-9]/g, '');
-      const to = document.getElementById('sendTo').value.trim();
-      const text = document.getElementById('sendText').value.trim();
-      const msg = document.getElementById('sendMsg');
-      if (!from || !to || !text) return (msg.innerText = '❌ Hamadema fill karanna.');
+    async function loadReplies() {
+      const num = document.getElementById('repNum').value.replace(/[^0-9]/g, '')
+      const d = await (await fetch('/api/settings/' + num)).json()
+      if (!d.ok) return document.getElementById('repStat').innerText = '❌ ' + d.error
+      curReplies = d.settings.customReplies || []
+      renderReplies()
+    }
+    function renderReplies() {
+      const el = document.getElementById('repList'); el.innerHTML = ''
+      curReplies.forEach((r, i) => {
+        el.innerHTML += `<div class="rep-item"><div><b>${esc(r.trigger)}</b> ➔ ${esc(r.reply)}</div><button class="copy-btn" style="background:#ef4444;color:#fff;" onclick="delReply(${i})">🗑️</button></div>`
+      })
+    }
+    async function saveReplies() {
+      const num = document.getElementById('repNum').value.replace(/[^0-9]/g, '')
+      const d = await (await fetch('/api/replies/' + num, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ customReplies: curReplies }) })).json()
+      document.getElementById('repStat').innerText = d.ok ? '✅ Auto-Replies Updated!' : '❌ ' + d.error
+    }
+    async function addReply() {
+      const trigger = document.getElementById('rTrig').value.trim(), reply = document.getElementById('rMsg').value.trim()
+      if (!trigger || !reply) return
+      curReplies.push({ trigger, reply })
+      document.getElementById('rTrig').value = ''; document.getElementById('rMsg').value = ''
+      renderReplies(); await saveReplies()
+    }
+    async function delReply(i) { curReplies.splice(i, 1); renderReplies(); await saveReplies() }
 
-      msg.innerText = '📤 Sending...';
-      const res = await fetch('/api/send/' + from, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to, text })
-      });
-      const data = await res.json();
-      if (data.ok) {
-        msg.innerText = '✅ Message eka yawa atha!';
-        document.getElementById('sendText').value = '';
-        refreshDashboard();
-      } else {
-        msg.innerText = '❌ ' + data.error;
-      }
+    async function sendWebMsg() {
+      const from = document.getElementById('sendFrom').value.replace(/[^0-9]/g, '')
+      const d = await (await fetch('/api/send/' + from, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ to:document.getElementById('sendTo').value, text:document.getElementById('sendText').value }) })).json()
+      document.getElementById('sendMsg').innerText = d.ok ? '✅ Sent!' : '❌ ' + d.error
+      if (d.ok) document.getElementById('sendText').value = ''
     }
   </script>
 </body>
