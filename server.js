@@ -1,3 +1,4 @@
+import { FFMPEG_BIN, getYtDlpBin, getMediaInfo, synthEdgeVoice, ensureYtDlp } from './bins.js'
 import { initMongo, loadAllMongoSettings, saveMongoSettings, getRegisteredMongoNumbers, clearMongoAuth, useMongoAuthState } from './mongo_auth.js'
 import { clearBannerCache } from './banner_cache.js'
 import express from 'express'
@@ -26,7 +27,7 @@ app.get('/', (req, res) => res.redirect('/crash_delta'))
 app.get(['/crash_delta', '/crash-delta'], (req, res) => res.sendFile(path.resolve('public/index.html')))
 app.use(express.static('public'))
 
-const PORT = process.env.PORT || 3000
+const PORT = process.env.SERVER_PORT || process.env.PORT || 3000
 const MONGO_URI = process.env.MONGO_URI || process.env.MONGODB_URI || process.env.DATABASE_URL || ''
 const SESSIONS_DIR = './sessions'
 const TMP_DIR = './tmp'
@@ -551,8 +552,8 @@ app.post('/api/voices/:number', async (req, res) => {
   const ts = Date.now(), tmpMp3 = path.join(TMP_DIR, `wv_${ts}.mp3`), outName = `wv_${ts}.ogg`, outOgg = path.join(vDir, outName)
   const voice = /[\u0D80-\u0DFF]/.test(text) ? 'si-LK-SameeraNeural' : (/[\u0B80-\u0BFF]/.test(text) ? 'ta-LK-KumarNeural' : 'en-US-BrianNeural')
   try {
-    await execFileAsync('python', ['-m', 'edge_tts', '--voice', voice, '--text', text, '--write-media', tmpMp3], { timeout: 45000 })
-    await execFileAsync('ffmpeg', ['-y', '-i', tmpMp3, '-vn', '-c:a', 'libopus', '-b:a', '48k', outOgg], { timeout: 45000 })
+    await synthEdgeVoice(voice, text, tmpMp3)
+    await execFileAsync(FFMPEG_BIN, ['-y', '-i', tmpMp3, '-vn', '-c:a', 'libopus', '-b:a', '48k', outOgg], { timeout: 45000 })
     const vf = path.join(vDir, 'index.json')
     const map = fs.existsSync(vf) ? JSON.parse(fs.readFileSync(vf, 'utf8')) : {}
     if (map[key]) try { fs.unlinkSync(path.join(vDir, map[key])) } catch {}
@@ -596,6 +597,7 @@ setInterval(() => {
 }, 600000)
 
 app.listen(PORT, async () => {
+  ensureYtDlp().catch(() => {})
   if (MONGO_URI) {
     await initMongo(MONGO_URI)
     mongoSettingsMap = await loadAllMongoSettings(defaultSettings)

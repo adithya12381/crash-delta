@@ -1,3 +1,4 @@
+import { FFMPEG_BIN, getYtDlpBin, getMediaInfo, synthEdgeVoice, ensureYtDlp } from './bins.js'
 import fs from 'fs'
 import path from 'path'
 import { execFile } from 'child_process'
@@ -37,11 +38,7 @@ export async function handleSpecialCommand(ctx) {
       if (buf.length > 60 * 1024 * 1024) return reply('❌ Video eka 60MB walata wada adu wenna ona.')
       fs.writeFileSync(inFile, buf)
 
-      const { stdout } = await execFileAsync('ffprobe', [
-        '-v', 'error', '-show_entries', 'format=duration',
-        '-of', 'default=noprint_wrappers=1:nokey=1', inFile
-      ])
-      const totalDur = parseFloat(stdout.trim())
+      const { dur: totalDur } = await getMediaInfo(inFile)
       if (!totalDur || totalDur < 2) return reply('❌ Video length eka kiyawanna bari una.')
 
       const isStatus = args[0]?.toLowerCase() === 'status'
@@ -54,7 +51,7 @@ export async function handleSpecialCommand(ctx) {
         const dur = (i === parts - 1 ? Math.max(1, totalDur - i * segDur) : segDur).toFixed(2)
         const outPart = path.join(TMP_DIR, `vs_p${i}_${ts}.mp4`)
         created.push(outPart)
-        await execFileAsync('ffmpeg', [
+        await execFileAsync(FFMPEG_BIN, [
           '-y', '-ss', start, '-i', inFile, '-t', dur,
           '-c', 'copy', '-avoid_negative_ts', 'make_zero', outPart
         ], { timeout: 60000 })
@@ -85,7 +82,7 @@ export async function handleSpecialCommand(ctx) {
     try {
       const buf = await downloadMediaMessage(tMsg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
       fs.writeFileSync(inFile, buf)
-      await execFileAsync('ffmpeg', [
+      await execFileAsync(FFMPEG_BIN, [
         '-y', '-ss', start, '-to', end, '-i', inFile, '-c', 'copy', '-avoid_negative_ts', 'make_zero', outFile
       ], { timeout: 60000 })
       const outBuf = fs.readFileSync(outFile)
@@ -105,7 +102,7 @@ export async function handleSpecialCommand(ctx) {
     const outFile = path.join(TMP_DIR, `tt_${ts}.mp4`)
     try {
       await reply('🎬 *Downloading TikTok...* ⏳')
-      await execFileAsync('yt-dlp', ['--no-playlist', '--force-ipv4', '-f', 'mp4', '-o', outFile, fullArg], { timeout: 120000 })
+      await execFileAsync(getYtDlpBin(), ['--no-playlist', '--force-ipv4', '-f', 'mp4', '-o', outFile, fullArg], { timeout: 120000 })
       if (!fs.existsSync(outFile)) throw new Error('Download bari una.')
       return await sock.sendMessage(jid, { video: fs.readFileSync(outFile), caption: '🎬 *Crash Delta TikTok*' }, { quoted: m })
     } catch (e) {
@@ -126,7 +123,7 @@ export async function handleSpecialCommand(ctx) {
       const fArgs = cmd === 'togif'
         ? ['-y', '-i', inFile, '-t', '10', '-an', '-c:v', 'copy', outFile]
         : ['-y', '-i', inFile, '-an', '-c:v', 'copy', outFile]
-      await execFileAsync('ffmpeg', fArgs, { timeout: 45000 })
+      await execFileAsync(FFMPEG_BIN, fArgs, { timeout: 45000 })
       return await sock.sendMessage(jid, {
         video: fs.readFileSync(outFile),
         gifPlayback: cmd === 'togif',
@@ -154,7 +151,7 @@ export async function handleSpecialCommand(ctx) {
     try {
       const buf = await downloadMediaMessage(tMsg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
       fs.writeFileSync(inFile, buf)
-      await execFileAsync('ffmpeg', ['-y', '-i', inFile, '-vn', '-af', filter, '-b:a', '128k', outFile], { timeout: 60000 })
+      await execFileAsync(FFMPEG_BIN, ['-y', '-i', inFile, '-vn', '-af', filter, '-b:a', '128k', outFile], { timeout: 60000 })
       return await sock.sendMessage(jid, { audio: fs.readFileSync(outFile), mimetype: 'audio/mpeg', ptt: cmd === 'chipmunk' }, { quoted: m })
     } catch (e) {
       return reply(`❌ Audio effect fail: ${e.message}`)
@@ -173,7 +170,7 @@ export async function handleSpecialCommand(ctx) {
       const buf = await downloadMediaMessage(tMsg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
       fs.writeFileSync(inFile, buf)
       const vf = cmd === 'blur' ? 'boxblur=15:3' : 'format=gray'
-      await execFileAsync('ffmpeg', ['-y', '-i', inFile, '-vf', vf, outFile], { timeout: 30000 })
+      await execFileAsync(FFMPEG_BIN, ['-y', '-i', inFile, '-vf', vf, outFile], { timeout: 30000 })
       return await sock.sendMessage(jid, { image: fs.readFileSync(outFile), caption: `✨ *Crash Delta ${cmd.toUpperCase()}*` }, { quoted: m })
     } catch (e) {
       return reply(`❌ Photo edit fail: ${e.message}`)

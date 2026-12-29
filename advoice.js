@@ -1,3 +1,4 @@
+import { FFMPEG_BIN, getYtDlpBin, getMediaInfo, synthEdgeVoice, ensureYtDlp } from './bins.js'
 import fs from 'fs'
 import path from 'path'
 import { execFile } from 'child_process'
@@ -61,13 +62,7 @@ export async function handleAdCommand(ctx) {
 
     await reply(`🎙️ *Generating Human Ad Voice...* ⏳\n🗣️ Voice: _${voiceName}_`)
 
-    await execFileAsync('python', [
-      '-m', 'edge_tts',
-      '--voice', voiceName,
-      '--rate', rate,
-      '--text', text,
-      '--write-media', rawVox
-    ], { timeout: 60000 })
+    await synthEdgeVoice(voiceName, text, rawVox)
 
     if (!fs.existsSync(rawVox)) throw new Error('Voice generate karanna bari una.')
 
@@ -76,7 +71,7 @@ export async function handleAdCommand(ctx) {
     if (isMusicMix && bgTarget) {
       const bgBuf = await downloadMediaMessage(bgBufMsg(bgTarget), 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
       fs.writeFileSync(bgFile, bgBuf)
-      await execFileAsync('ffmpeg', [
+      await execFileAsync(FFMPEG_BIN, [
         '-y', '-i', rawVox, '-i', bgFile,
         '-filter_complex',
         `[0:a]${broadcastEq},adelay=500|500,aresample=44100,aformat=channel_layouts=stereo,volume=1.45[v];[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=0.22[b];[v][b]amix=inputs=2:duration=first:dropout_transition=2`,
@@ -85,7 +80,7 @@ export async function handleAdCommand(ctx) {
     } else if (cmd === 'voice') {
       fs.copyFileSync(rawVox, finalOut)
     } else {
-      await execFileAsync('ffmpeg', [
+      await execFileAsync(FFMPEG_BIN, [
         '-y', '-i', rawVox, '-af', `${broadcastEq},volume=1.25`, '-b:a', '192k', finalOut
       ], { timeout: 45000 })
     }

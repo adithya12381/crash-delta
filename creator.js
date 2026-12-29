@@ -1,3 +1,4 @@
+import { FFMPEG_BIN, getYtDlpBin, getMediaInfo, synthEdgeVoice, ensureYtDlp } from './bins.js'
 import fs from 'fs'
 import path from 'path'
 import { execFile } from 'child_process'
@@ -63,7 +64,7 @@ export async function handleCreatorCommand(ctx) {
     const outFile = path.join(TMP_DIR, `dl_${ts}.mp4`)
     try {
       await reply('📥 *Downloading Video...* ⏳')
-      await execFileAsync('yt-dlp', [
+      await execFileAsync(getYtDlpBin(), [
         '--no-playlist', '--force-ipv4', '-f', 'best[ext=mp4]/best', '--merge-output-format', 'mp4', '-o', outFile, fullArg
       ], { timeout: 120000 })
       if (!fs.existsSync(outFile)) throw new Error('Video ganna bari una (Private wenna athi).')
@@ -94,7 +95,7 @@ export async function handleCreatorCommand(ctx) {
     try {
       const buf = await downloadMediaMessage(tMsg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
       fs.writeFileSync(inFile, buf)
-      await execFileAsync('ffmpeg', ['-y', '-i', inFile, '-vn', '-af', af, '-b:a', '128k', outFile], { timeout: 60000 })
+      await execFileAsync(FFMPEG_BIN, ['-y', '-i', inFile, '-vn', '-af', af, '-b:a', '128k', outFile], { timeout: 60000 })
       return await sock.sendMessage(jid, { audio: fs.readFileSync(outFile), mimetype: 'audio/mpeg', ptt: cmd === 'robot' }, { quoted: m })
     } catch (e) { return reply(`❌ Audio fail: ${e.message}`) }
     finally { try { fs.unlinkSync(inFile) } catch {} try { fs.unlinkSync(outFile) } catch {} }
@@ -111,7 +112,7 @@ export async function handleCreatorCommand(ctx) {
     try {
       const buf = await downloadMediaMessage(tMsg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
       fs.writeFileSync(inFile, buf)
-      await execFileAsync('ffmpeg', ['-y', '-i', inFile, '-vf', vf, outFile], { timeout: 30000 })
+      await execFileAsync(FFMPEG_BIN, ['-y', '-i', inFile, '-vf', vf, outFile], { timeout: 30000 })
       return await sock.sendMessage(jid, { image: fs.readFileSync(outFile), caption: `✨ *Crash Delta ${cmd.toUpperCase()}*` }, { quoted: m })
     } catch (e) { return reply(`❌ Photo fail: ${e.message}`) }
     finally { try { fs.unlinkSync(inFile) } catch {} try { fs.unlinkSync(outFile) } catch {} }

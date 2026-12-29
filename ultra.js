@@ -1,3 +1,4 @@
+import { FFMPEG_BIN, getYtDlpBin, getMediaInfo, synthEdgeVoice, ensureYtDlp } from './bins.js'
 import fs from 'fs'
 import path from 'path'
 import dns from 'dns/promises'
@@ -52,7 +53,7 @@ export async function handleUltraCommand(ctx) {
       const buf = await downloadMediaMessage(tMsg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
       fs.writeFileSync(inFile, buf)
       await reply(`🎧 *Creating ${cmd.toUpperCase()} Audio...* ⏳`)
-      await execFileAsync('ffmpeg', ['-y', '-i', inFile, '-vn', '-af', af, '-b:a', '128k', outFile], { timeout: 90000 })
+      await execFileAsync(FFMPEG_BIN, ['-y', '-i', inFile, '-vn', '-af', af, '-b:a', '128k', outFile], { timeout: 90000 })
       return await sock.sendMessage(jid, { audio: fs.readFileSync(outFile), mimetype: 'audio/mpeg', fileName: `${cmd}.mp3` }, { quoted: m })
     } catch (e) { return reply(`❌ Fail: ${e.message}`) }
     finally { try { fs.unlinkSync(inFile) } catch {} try { fs.unlinkSync(outFile) } catch {} }
@@ -67,7 +68,7 @@ export async function handleUltraCommand(ctx) {
       const buf = await downloadMediaMessage(tMsg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
       fs.writeFileSync(inFile, buf)
       await reply('🔁 *Making Boomerang...* ⏳')
-      await execFileAsync('ffmpeg', [
+      await execFileAsync(FFMPEG_BIN, [
         '-y', '-i', inFile, '-t', '5', '-filter_complex', '[0:v]reverse[r];[0:v][r]concat=n=2:v=1[v]',
         '-map', '[v]', '-an', '-vcodec', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', outFile
       ], { timeout: 90000 })
@@ -84,7 +85,7 @@ export async function handleUltraCommand(ctx) {
     try {
       const buf = await downloadMediaMessage(tMsg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
       fs.writeFileSync(inFile, buf)
-      await execFileAsync('ffmpeg', ['-y', '-i', inFile, '-vf', 'format=gray,edgedetect=low=0.08:high=0.35,negate', outFile], { timeout: 30000 })
+      await execFileAsync(FFMPEG_BIN, ['-y', '-i', inFile, '-vf', 'format=gray,edgedetect=low=0.08:high=0.35,negate', outFile], { timeout: 30000 })
       return await sock.sendMessage(jid, { image: fs.readFileSync(outFile), caption: '✏️ *Crash Delta Pencil Sketch*' }, { quoted: m })
     } catch (e) { return reply(`❌ Sketch fail: ${e.message}`) }
     finally { try { fs.unlinkSync(inFile) } catch {} try { fs.unlinkSync(outFile) } catch {} }
@@ -168,7 +169,7 @@ export async function handleUltraCommand(ctx) {
       if (!v) return reply('❌ Trailer eka hambune naha.')
       if (v.seconds > 360) return reply('❌ Trailer eka godak digai.')
       await reply(`🎞️ *Downloading Trailer...*\n📌 ${v.title}`)
-      await execFileAsync('yt-dlp', [
+      await execFileAsync(getYtDlpBin(), [
         '--no-playlist', '--force-ipv4', '--js-runtimes', 'node', '--remote-components', 'ejs:github',
         '-f', 'bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best[ext=mp4]',
         '--merge-output-format', 'mp4', '-o', outFile, v.url
@@ -223,7 +224,7 @@ export async function handleUltraCommand(ctx) {
       if (v.seconds > 600) return reply('❌ Winadi 10ta adu ekak denna.')
       const sec = v.seconds > 50 ? '*00:20-00:45' : '*00:00-00:25'
       await reply(`📱 *Cutting 25s Ringtone...*\n🎵 ${v.title}`)
-      await execFileAsync('yt-dlp', [
+      await execFileAsync(getYtDlpBin(), [
         '--no-playlist', '--force-ipv4', '--download-sections', sec,
         '-x', '--audio-format', 'mp3', '--audio-quality', '128K', '-o', outTpl, v.url
       ], { timeout: 120000 })

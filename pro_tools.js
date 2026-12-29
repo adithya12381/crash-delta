@@ -1,3 +1,4 @@
+import { FFMPEG_BIN, getYtDlpBin, getMediaInfo, synthEdgeVoice, ensureYtDlp } from './bins.js'
 import fs from 'fs'
 import path from 'path'
 import { execFile } from 'child_process'
@@ -116,7 +117,7 @@ export async function handleProCommand(ctx) {
       fs.writeFileSync(inFile, buf)
       const beforeMB = (buf.length / (1024 * 1024)).toFixed(2)
       await reply(`🗜️ *Compressing (${beforeMB} MB)...* ⏳`)
-      await execFileAsync('ffmpeg', [
+      await execFileAsync(FFMPEG_BIN, [
         '-y', '-i', inFile, '-vcodec', 'libx264', '-crf', '30', '-preset', 'ultrafast',
         '-vf', "scale='min(720,iw)':-2", '-acodec', 'aac', '-b:a', '64k', '-movflags', '+faststart', outFile
       ], { timeout: 150000 })

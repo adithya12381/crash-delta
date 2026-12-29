@@ -1,3 +1,4 @@
+import { FFMPEG_BIN, getYtDlpBin, getMediaInfo, synthEdgeVoice, ensureYtDlp } from './bins.js'
 import { clearBannerCache } from './banner_cache.js'
 import fs from 'fs'
 import path from 'path'
@@ -130,7 +131,7 @@ export async function handleVoiceCommand(ctx) {
     try {
       if (rawText) {
         await reply('🎙️ *Creating Human Auto-Voice...* ⏳')
-        await execFileAsync('python', ['-m', 'edge_tts', '--voice', pickNeuralVoice(rawText), '--text', rawText.slice(0, 400), '--write-media', tmpIn], { timeout: 45000 })
+        await synthEdgeVoice(pickNeuralVoice(rawText), rawText.slice(0, 400), tmpIn)
       } else {
         const ctxInfo = content?.extendedTextMessage?.contextInfo
         const qContent = ctxInfo?.quotedMessage ? normalizeMessageContent(ctxInfo.quotedMessage) : null
@@ -141,7 +142,7 @@ export async function handleVoiceCommand(ctx) {
         )
         fs.writeFileSync(tmpIn, buf)
       }
-      await execFileAsync('ffmpeg', ['-y', '-i', tmpIn, '-vn', '-c:a', 'libopus', '-b:a', '48k', outOgg], { timeout: 45000 })
+      await execFileAsync(FFMPEG_BIN, ['-y', '-i', tmpIn, '-vn', '-c:a', 'libopus', '-b:a', '48k', outOgg], { timeout: 45000 })
       const vMap = loadVoiceMap(number)
       if (vMap[key]) try { fs.unlinkSync(path.join(voicesDir(number), vMap[key])) } catch {}
       vMap[key] = fileName

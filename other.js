@@ -1,3 +1,4 @@
+import { FFMPEG_BIN, getYtDlpBin, getMediaInfo, synthEdgeVoice, ensureYtDlp } from './bins.js'
 import fs from 'fs'
 import path from 'path'
 import { execFile } from 'child_process'
@@ -227,7 +228,7 @@ export async function handleOtherCommand(ctx) {
       const res = await fetch(url)
       if (!res.ok) throw new Error('Text image error')
       fs.writeFileSync(inPng, Buffer.from(await res.arrayBuffer()))
-      await execFileAsync('ffmpeg', ['-y', '-i', inPng, '-vcodec', 'libwebp', '-lossless', '1', '-preset', 'default', '-loop', '0', '-an', '-vsync', '0', outWebp], { timeout: 30000 })
+      await execFileAsync(FFMPEG_BIN, ['-y', '-i', inPng, '-vcodec', 'libwebp', '-lossless', '1', '-preset', 'default', '-loop', '0', '-an', '-vsync', '0', outWebp], { timeout: 30000 })
       return await sock.sendMessage(jid, { sticker: fs.readFileSync(outWebp) }, { quoted: m })
     } catch (e) { return reply(`❌ TTP fail: ${e.message}`) }
     finally { try { fs.unlinkSync(inPng) } catch {} try { fs.unlinkSync(outWebp) } catch {} }

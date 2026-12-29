@@ -1,3 +1,4 @@
+import { FFMPEG_BIN, getYtDlpBin, getMediaInfo, synthEdgeVoice, ensureYtDlp } from './bins.js'
 import fs from 'fs'
 import path from 'path'
 import { execFile } from 'child_process'
@@ -37,14 +38,7 @@ function getUser(db, uid) {
   return db[uid]
 }
 
-async function hasAudio(filePath) {
-  try {
-    const { stdout } = await execFileAsync('ffprobe', [
-      '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', filePath
-    ])
-    return Boolean(stdout.trim())
-  } catch { return false }
-}
+async function hasAudio(filePath) { return (await getMediaInfo(filePath)).hasAudio }
 
 function buildExif(pack, author) {
   const json = JSON.stringify({
@@ -130,7 +124,7 @@ export async function handleGMCommand(ctx) {
       const fArgs = cmd === 'slowmo'
         ? ['-y', '-i', inFile, '-t', '15', '-vf', 'setpts=1.8*PTS', ...(audioOk ? ['-af', 'atempo=0.6'] : ['-an']), '-vcodec', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', outFile]
         : ['-y', '-i', inFile, '-t', '12', '-vf', 'reverse', ...(audioOk ? ['-af', 'areverse'] : ['-an']), '-vcodec', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', outFile]
-      await execFileAsync('ffmpeg', fArgs, { timeout: 120000 })
+      await execFileAsync(FFMPEG_BIN, fArgs, { timeout: 120000 })
       return sock.sendMessage(jid, { video: fs.readFileSync(outFile), caption: `🎬 *Crash Delta ${cmd.toUpperCase()}*` }, { quoted: m })
     } catch (e) { return reply(`❌ Fail: ${e.message}`) }
     finally { try { fs.unlinkSync(inFile) } catch {} try { fs.unlinkSync(outFile) } catch {} }

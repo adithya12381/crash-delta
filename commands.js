@@ -1,3 +1,4 @@
+import { FFMPEG_BIN, getYtDlpBin, getMediaInfo, synthEdgeVoice, ensureYtDlp } from './bins.js'
 import { otherAliases, handleOtherCommand } from './other.js'
 import { voiceAliases, handleVoiceCommand } from './voice_manager.js'
 import { sendSettingsPanel } from './config_panel.js'
@@ -277,7 +278,7 @@ export async function handleCommand(ctx) {
       const argsF = ['-y', '-i', inFile]
       if (mc.videoMessage) argsF.push('-t', '8')
       argsF.push('-vf', vf, '-vcodec', 'libwebp', '-loop', '0', '-an', '-vsync', '0', outFile)
-      await execFileAsync('ffmpeg', argsF, { timeout: 45000 })
+      await execFileAsync(FFMPEG_BIN, argsF, { timeout: 45000 })
       return await sock.sendMessage(jid, { sticker: fs.readFileSync(outFile) }, { quoted: m })
     } catch (e) {
       return reply(`❌ Sticker hadanna bari una: ${e.message}`)
@@ -294,7 +295,7 @@ export async function handleCommand(ctx) {
     try {
       const buf = await downloadMediaMessage(q.msg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
       fs.writeFileSync(inFile, buf)
-      await execFileAsync('ffmpeg', ['-y', '-i', inFile, outFile], { timeout: 30000 })
+      await execFileAsync(FFMPEG_BIN, ['-y', '-i', inFile, outFile], { timeout: 30000 })
       return await sock.sendMessage(jid, { image: fs.readFileSync(outFile), caption: `🖼️ *${curSettings.botName}*` }, { quoted: m })
     } catch {
       return reply('❌ Animated stickers image karanna baha (Static stickers witharai).')
@@ -312,7 +313,7 @@ export async function handleCommand(ctx) {
     try {
       const buf = await downloadMediaMessage(q.msg, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
       fs.writeFileSync(inFile, buf)
-      await execFileAsync('ffmpeg', ['-y', '-i', inFile, '-vn', '-ar', '44100', '-ac', '2', '-b:a', '128k', outFile], { timeout: 60000 })
+      await execFileAsync(FFMPEG_BIN, ['-y', '-i', inFile, '-vn', '-ar', '44100', '-ac', '2', '-b:a', '128k', outFile], { timeout: 60000 })
       return await sock.sendMessage(jid, { audio: fs.readFileSync(outFile), mimetype: 'audio/mpeg' }, { quoted: m })
     } catch (e) {
       return reply(`❌ MP3 convert fail: ${e.message}`)
@@ -356,7 +357,7 @@ export async function handleCommand(ctx) {
           : '139/bestaudio[ext=m4a][abr<=96]/bestaudio[ext=m4a]/bestaudio'
         if (!isDoc) {
           try {
-            return await execFileAsync('yt-dlp', [
+            return await execFileAsync(getYtDlpBin(), [
               '--no-playlist', '--force-ipv4', '--no-warnings', '--no-check-certificates',
               '--concurrent-fragments', '4',
               '--extractor-args', 'youtube:player_client=android_vr,ios',
@@ -369,7 +370,7 @@ export async function handleCommand(ctx) {
           : isDoc
             ? ['--no-playlist', '--force-ipv4', '--concurrent-fragments', '4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-x', '--audio-format', 'mp3', '--audio-quality', '128K', '-o', outTpl, info.url]
             : ['--no-playlist', '--force-ipv4', '--concurrent-fragments', '4', '--js-runtimes', 'node', '--remote-components', 'ejs:github', '-f', fmt, '-o', outTpl, info.url]
-        return await execFileAsync('yt-dlp', fbArgs, { timeout: 120000 })
+        return await execFileAsync(getYtDlpBin(), fbArgs, { timeout: 120000 })
       }
 
       const card =
@@ -394,7 +395,7 @@ export async function handleCommand(ctx) {
 
       if (!isVid && !isDoc && !foundName.endsWith('.m4a') && !foundName.endsWith('.mp3')) {
         const mp3Fallback = path.join(TMP_DIR, `${base}.mp3`)
-        await execFileAsync('ffmpeg', ['-y', '-threads', '4', '-i', finalPath, '-vn', '-q:a', '5', mp3Fallback], { timeout: 45000 })
+        await execFileAsync(FFMPEG_BIN, ['-y', '-threads', '4', '-i', finalPath, '-vn', '-q:a', '5', mp3Fallback], { timeout: 45000 })
         finalPath = mp3Fallback
       }
 
