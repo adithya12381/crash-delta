@@ -597,6 +597,7 @@ setInterval(() => {
 }, 600000)
 
 app.listen(PORT, async () => {
+  ensureCloudBins().catch(() => {})
   ensureYtDlp().catch(() => {})
   if (MONGO_URI) {
     await initMongo(MONGO_URI)

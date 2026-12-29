@@ -40,23 +40,6 @@ function getUser(db, uid) {
 
 async function hasAudio(filePath) { return (await getMediaInfo(filePath)).hasAudio }
 
-function buildExif(pack, author) {
-  const json = JSON.stringify({
-    'sticker-pack-id': 'com.crashdelta.mini',
-    'sticker-pack-name': pack,
-    'sticker-pack-publisher': author,
-    'emojis': ['⚡']
-  })
-  const hdr = Buffer.from([
-    0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x41,
-    0x57, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x00
-  ])
-  const jb = Buffer.from(json, 'utf8')
-  const exif = Buffer.concat([hdr, jb])
-  exif.writeUIntLE(jb.length, 14, 4)
-  return exif
-}
-
 export async function handleGMCommand(ctx) {
   const { sock, m, jid, content, cmd, args, fullArg, prefix, number, curSettings, TMP_DIR, logger } = ctx
   const reply = (text, extra = {}) => sock.sendMessage(jid, { text, ...extra }, { quoted: m })

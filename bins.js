@@ -2,7 +2,6 @@ import fs from 'fs'
 import path from 'path'
 import { execFileSync, execFile } from 'child_process'
 import { promisify } from 'util'
-import ffmpegStatic from 'ffmpeg-static'
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts'
 
 const execFileAsync = promisify(execFile)
@@ -10,8 +9,14 @@ function hasCmd(cmd) {
   try { execFileSync(cmd, ['--version'], { stdio: 'ignore' }); return true } catch { return false }
 }
 
-export const FFMPEG_BIN = hasCmd('ffmpeg') ? 'ffmpeg' : (ffmpegStatic || 'ffmpeg')
+const localFf = path.resolve('./bin/ffmpeg')
 const localYt = path.resolve('./bin/yt-dlp')
+
+export function getFfmpegBin() {
+  if (hasCmd('ffmpeg')) return 'ffmpeg'
+  if (fs.existsSync(localFf)) return localFf
+  return 'ffmpeg'
+}
 
 export function getYtDlpBin() {
   if (hasCmd('yt-dlp')) return 'yt-dlp'
@@ -19,22 +24,28 @@ export function getYtDlpBin() {
   return 'yt-dlp'
 }
 
-export async function ensureYtDlp() {
-  if (hasCmd('yt-dlp') || fs.existsSync(localYt)) return
-  try {
-    fs.mkdirSync('./bin', { recursive: true })
-    console.log('⬇️ Downloading yt-dlp_linux for Cloud...')
-    const res = await fetch('https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux')
-    if (res.ok) {
-      fs.writeFileSync(localYt, Buffer.from(await res.arrayBuffer()))
-      fs.chmodSync(localYt, 0o755)
-      console.log('✅ yt-dlp_linux ready!')
-    }
-  } catch (e) { console.log('⚠️ yt-dlp download skipped:', e.message) }
+export async function ensureCloudBins() {
+  if (process.platform !== 'linux') return
+  fs.mkdirSync('./bin', { recursive: true })
+  if (!hasCmd('yt-dlp') && !fs.existsSync(localYt)) {
+    try {
+      console.log('⬇️ Downloading yt-dlp for Cloud...')
+      const res = await fetch('https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux')
+      if (res.ok) { fs.writeFileSync(localYt, Buffer.from(await res.arrayBuffer())); fs.chmodSync(localYt, 0o755); console.log('✅ yt-dlp ready!') }
+    } catch {}
+  }
+  if (!hasCmd('ffmpeg') && !fs.existsSync(localFf)) {
+    try {
+      console.log('⬇️ Downloading ffmpeg for Cloud...')
+      const arch = process.arch === 'arm64' ? 'ffmpeg-linux-arm64' : 'ffmpeg-linux-x64'
+      const res = await fetch(`https://github.com/eugeneware/ffmpeg-static/releases/latest/download/${arch}`)
+      if (res.ok) { fs.writeFileSync(localFf, Buffer.from(await res.arrayBuffer())); fs.chmodSync(localFf, 0o755); console.log('✅ ffmpeg ready!') }
+    } catch {}
+  }
 }
 
 export async function getMediaInfo(filePath) {
-  try { await execFileAsync(FFMPEG_BIN, ['-i', filePath]) } catch (e) {
+  try { await execFileAsync(getFfmpegBin(), ['-i', filePath]) } catch (e) {
     const out = String(e.stderr || '')
     const m = out.match(/Duration:\s*(\d+):(\d+):([\d.]+)/)
     const dur = m ? (+m[1] * 3600 + +m[2] * 60 + parseFloat(m[3])) : 0
